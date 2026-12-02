@@ -301,7 +301,7 @@ export function buildOfficialJobCardData(
 
 /** Commercial / add-on lines that belong on the right of Scope of Work. */
 const SCOPE_RIGHT_LINE_RE =
-  /levy|40\s*\+\s*20|technician|fixing|letter of con|workmanship|warranty|\bloc\b|supplied with goods/i;
+  /levy|40\s*\+\s*20|technician|\bfixing\b|letter of con|workmanship|warranty|\bloc\b|supplied with goods/i;
 
 /**
  * Split scope lines: product / work description on the left; levy, install,
