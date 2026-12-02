@@ -174,11 +174,10 @@ export function buildOfficialJobCardData(
     .filter(Boolean);
   const fromSelectedItems = (job.selectedItems ?? [])
     .map((item) => {
-      const desc =
-        (typeof item.description === "string" && item.description) ||
-        (typeof item.name === "string" && item.name) ||
-        (typeof item.item === "string" && item.item) ||
-        "";
+      const heading = typeof item.heading === "string" ? item.heading.trim() : "";
+      const description =
+        typeof item.description === "string" ? item.description.trim() : "";
+      const desc = [heading, description].filter(Boolean).join("\n");
       const qty =
         item.quantity != null
           ? String(item.quantity)
