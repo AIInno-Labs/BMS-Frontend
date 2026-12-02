@@ -204,18 +204,12 @@ export function buildOfficialJobCardData(
               : []),
           ].filter(Boolean);
 
-  const splitScope = splitScopeLinesForPrint(allScopeLines);
-  const { lines: boundedLeft, truncatedCount } = boundScopeLinesForPrint(
-    splitScope.left
-  );
-  const scopeLines =
-    truncatedCount > 0
-      ? [
-          ...boundedLeft,
-          `+ ${truncatedCount} more item(s) — see job page for full list.`,
-        ]
-      : boundedLeft;
-  const scopeRightLines = splitScope.right;
+  // pdf.html's .scope-area/.scope-text have no fixed height — they grow
+  // downward, and fitJobCardForPrint (openJobCardPdfPrint.ts) lets the card
+  // flow onto extra physical sheets when it's taller than one page. So
+  // nothing here needs truncating; every line reaches the printed card.
+  const { left: scopeLines, right: scopeRightLines } =
+    splitScopeLinesForPrint(allScopeLines);
 
   // Print inventory from the job Inventory panel — never invent the static
   // STANDARD_CLIP_ROWS catalogue into the export.
@@ -304,49 +298,6 @@ export function buildOfficialJobCardData(
     estimatedHours: job.estimatedHours != null ? `${job.estimatedHours}h` : "",
     jobCardVersion: auditCount,
   };
-}
-
-/** Hard ceiling on item *count*, regardless of how short each line is. */
-const MAX_SCOPE_LEFT_LINES = 35;
-
-/** Rough chars-per-printed-line at the Scope column's font size/width — used
- *  only to estimate how many wrapped lines a long entry will occupy, since a
- *  single quote line item can itself be a multi-sentence fabrication spec
- *  spanning several printed lines. */
-const SCOPE_CHARS_PER_LINE = 70;
-
-/** Printed-line budget for the whole left column, shared across however many
- *  entries fit — bounds by actual text volume, not just item count, so a
- *  handful of long, paragraph-length entries truncate instead of silently
- *  overflowing the fixed-height print page.
- *
- *  Measured against the real page-1 layout: header + QA note + Inventory +
- *  photo checklist + notes + pack table leave only ~38mm for this box at
- *  10.5pt/1.35 line-height — about 7 lines. Anything beyond that WILL be
- *  clipped by `.official-jc-page`'s fixed 281mm height no matter what this
- *  constant says, so it's set to the real ceiling, not a guess. */
-const MAX_SCOPE_LEFT_RENDERED_LINES = 7;
-
-function estimatedPrintedLines(text: string): number {
-  return Math.max(1, Math.ceil(text.length / SCOPE_CHARS_PER_LINE));
-}
-
-export function boundScopeLinesForPrint(lines: string[]): {
-  lines: string[];
-  truncatedCount: number;
-} {
-  const kept: string[] = [];
-  let renderedLines = 0;
-  for (const line of lines) {
-    if (kept.length >= MAX_SCOPE_LEFT_LINES) break;
-    const lineCost = estimatedPrintedLines(line);
-    if (kept.length > 0 && renderedLines + lineCost > MAX_SCOPE_LEFT_RENDERED_LINES) {
-      break;
-    }
-    kept.push(line);
-    renderedLines += lineCost;
-  }
-  return { lines: kept, truncatedCount: lines.length - kept.length };
 }
 
 /** Commercial / add-on lines that belong on the right of Scope of Work. */
