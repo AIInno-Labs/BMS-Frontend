@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildJobCardPrintHtml } from "@/lib/jobCardPrintHtml";
+import { applyOrderItemsToCard } from "@/lib/jobCardScopeItems";
 import {
   jobCardExportToOfficial,
   type JobCardExportDTO,
@@ -16,7 +17,8 @@ interface RouteContext {
 /**
  * Print HTML for a job card. Proxies Spring `GET /jobs/{id}/job-card`
  * (assembled `JobCardExportDTO`, records `JOB_CARD_DOWNLOADED`) then fills
- * `pdf.html`.
+ * `pdf.html`. Scope of Work is built from the order items on `GET /jobs/{id}`,
+ * which carry the titles and quantities the export DTO flattens away.
  */
 export async function GET(request: Request, context: RouteContext) {
   const { jobId } = await context.params;
@@ -39,13 +41,18 @@ export async function GET(request: Request, context: RouteContext) {
   const auth = request.headers.get("authorization");
 
   try {
-    const exportRes = await fetch(
-      `${base}/jobs/${encodeURIComponent(decoded)}/job-card`,
-      {
-        headers: auth ? { Authorization: auth } : {},
-        cache: "no-store",
-      }
-    );
+    const init: RequestInit = {
+      headers: auth ? { Authorization: auth } : {},
+      cache: "no-store",
+    };
+    const jobUrl = `${base}/jobs/${encodeURIComponent(decoded)}`;
+    const [exportRes, job] = await Promise.all([
+      fetch(`${jobUrl}/job-card`, init),
+      // Optional: without it the card still prints the backend's scope lines.
+      fetch(jobUrl, init)
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+    ]);
     if (!exportRes.ok) {
       const message =
         exportRes.status === 404
@@ -54,7 +61,8 @@ export async function GET(request: Request, context: RouteContext) {
       return NextResponse.json({ error: message }, { status: exportRes.status });
     }
     const dto = (await exportRes.json()) as JobCardExportDTO;
-    const data = jobCardExportToOfficial(dto);
+    const official = jobCardExportToOfficial(dto);
+    const data = job ? applyOrderItemsToCard(official, job) : official;
     const html = buildJobCardPrintHtml(data, { autoprint });
 
     return new NextResponse(html, {
