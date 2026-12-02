@@ -174,11 +174,10 @@ export function buildOfficialJobCardData(
     .filter(Boolean);
   const fromSelectedItems = (job.selectedItems ?? [])
     .map((item) => {
-      const desc =
-        (typeof item.description === "string" && item.description) ||
-        (typeof item.name === "string" && item.name) ||
-        (typeof item.item === "string" && item.item) ||
-        "";
+      const heading = typeof item.heading === "string" ? item.heading.trim() : "";
+      const description =
+        typeof item.description === "string" ? item.description.trim() : "";
+      const desc = [heading, description].filter(Boolean).join("\n");
       const qty =
         item.quantity != null
           ? String(item.quantity)
@@ -204,18 +203,12 @@ export function buildOfficialJobCardData(
               : []),
           ].filter(Boolean);
 
-  const splitScope = splitScopeLinesForPrint(allScopeLines);
-  const { lines: boundedLeft, truncatedCount } = boundScopeLinesForPrint(
-    splitScope.left
-  );
-  const scopeLines =
-    truncatedCount > 0
-      ? [
-          ...boundedLeft,
-          `+ ${truncatedCount} more item(s) — see job page for full list.`,
-        ]
-      : boundedLeft;
-  const scopeRightLines = splitScope.right;
+  // pdf.html's .scope-area/.scope-text have no fixed height — they grow
+  // downward, and fitJobCardForPrint (openJobCardPdfPrint.ts) lets the card
+  // flow onto extra physical sheets when it's taller than one page. So
+  // nothing here needs truncating; every line reaches the printed card.
+  const { left: scopeLines, right: scopeRightLines } =
+    splitScopeLinesForPrint(allScopeLines);
 
   // Print inventory from the job Inventory panel — never invent the static
   // STANDARD_CLIP_ROWS catalogue into the export.
@@ -306,27 +299,9 @@ export function buildOfficialJobCardData(
   };
 }
 
-/** Max product/work-description lines the printed Scope of Work box will show
- *  before truncating with a "+N more" note — sized for the largest real job
- *  seen so far (quote line items with full fabrication descriptions). */
-const MAX_SCOPE_LEFT_LINES = 35;
-
-export function boundScopeLinesForPrint(lines: string[]): {
-  lines: string[];
-  truncatedCount: number;
-} {
-  if (lines.length <= MAX_SCOPE_LEFT_LINES) {
-    return { lines, truncatedCount: 0 };
-  }
-  return {
-    lines: lines.slice(0, MAX_SCOPE_LEFT_LINES),
-    truncatedCount: lines.length - MAX_SCOPE_LEFT_LINES,
-  };
-}
-
 /** Commercial / add-on lines that belong on the right of Scope of Work. */
 const SCOPE_RIGHT_LINE_RE =
-  /levy|40\s*\+\s*20|technician|fixing|letter of con|workmanship|warranty|\bloc\b|supplied with goods/i;
+  /levy|40\s*\+\s*20|technician|\bfixing\b|letter of con|workmanship|warranty|\bloc\b|supplied with goods/i;
 
 /**
  * Split scope lines: product / work description on the left; levy, install,
