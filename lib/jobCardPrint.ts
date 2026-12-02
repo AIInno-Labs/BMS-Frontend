@@ -204,8 +204,18 @@ export function buildOfficialJobCardData(
               : []),
           ].filter(Boolean);
 
-  const { left: scopeLines, right: scopeRightLines } =
-    splitScopeLinesForPrint(allScopeLines);
+  const splitScope = splitScopeLinesForPrint(allScopeLines);
+  const { lines: boundedLeft, truncatedCount } = boundScopeLinesForPrint(
+    splitScope.left
+  );
+  const scopeLines =
+    truncatedCount > 0
+      ? [
+          ...boundedLeft,
+          `+ ${truncatedCount} more item(s) — see job page for full list.`,
+        ]
+      : boundedLeft;
+  const scopeRightLines = splitScope.right;
 
   // Print inventory from the job Inventory panel — never invent the static
   // STANDARD_CLIP_ROWS catalogue into the export.
@@ -293,6 +303,24 @@ export function buildOfficialJobCardData(
     assignedWorker: assignedName,
     estimatedHours: job.estimatedHours != null ? `${job.estimatedHours}h` : "",
     jobCardVersion: auditCount,
+  };
+}
+
+/** Max product/work-description lines the printed Scope of Work box will show
+ *  before truncating with a "+N more" note — sized for the largest real job
+ *  seen so far (quote line items with full fabrication descriptions). */
+const MAX_SCOPE_LEFT_LINES = 35;
+
+export function boundScopeLinesForPrint(lines: string[]): {
+  lines: string[];
+  truncatedCount: number;
+} {
+  if (lines.length <= MAX_SCOPE_LEFT_LINES) {
+    return { lines, truncatedCount: 0 };
+  }
+  return {
+    lines: lines.slice(0, MAX_SCOPE_LEFT_LINES),
+    truncatedCount: lines.length - MAX_SCOPE_LEFT_LINES,
   };
 }
 
