@@ -4,8 +4,11 @@ import path from "node:path";
 import type { OfficialJobCardData } from "@/lib/jobCardPrint";
 import { padInventoryRowsForPrint } from "@/lib/jobCardPrint";
 import { officialDataToFieldValues } from "@/lib/jobCardPdfFieldMap";
+import { escapeHtml } from "@/lib/escapeHtml";
+import { scopeContentHtml } from "@/lib/jobCardScopeItems";
 
-const HTML_FIELD_IDS_ALLOW_RAW = new Set([
+/** Multi-line fields: escaped like the rest, but their line breaks survive. */
+const MULTILINE_FIELD_IDS = new Set([
   "scopeLines",
   "scopeRightLines",
   "notes",
@@ -27,14 +30,6 @@ function loadPdfTemplate(): string {
   return cachedTemplate;
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -45,8 +40,9 @@ function withEmailBreaks(escaped: string): string {
 }
 
 function fillDataJc(html: string, id: string, raw: string): string {
-  const value = HTML_FIELD_IDS_ALLOW_RAW.has(id)
-    ? raw.replace(/\n/g, "<br>")
+  const value = MULTILINE_FIELD_IDS.has(id)
+    ? // The field map joins scope lines with "<br>"; that is the only tag let through.
+      escapeHtml(raw).replace(/&lt;br&gt;|\r?\n/g, "<br>")
     : id === "contactEmail"
       ? withEmailBreaks(escapeHtml(raw))
       : escapeHtml(raw);
@@ -54,7 +50,11 @@ function fillDataJc(html: string, id: string, raw: string): string {
     `(<[^>]*\\bdata-jc="${escapeRegex(id)}"[^>]*>)([\\s\\S]*?)(</[^>]+>)`,
     "i"
   );
-  return html.replace(pattern, `$1${value}$3`);
+  // A function, so a "$" in the text is not read as a replacement pattern.
+  return html.replace(
+    pattern,
+    (_match, open: string, _old: string, close: string) => `${open}${value}${close}`
+  );
 }
 
 function inventoryRowsHtml(data: OfficialJobCardData): string {
@@ -121,6 +121,18 @@ export function buildJobCardPrintHtml(
     // Inventory rows are injected above — skip legacy clip.* bindings.
     if (id.startsWith("clip.")) continue;
     html = fillDataJc(html, id, value);
+  }
+
+  // Filled last: the tables are ready-made markup (their text already escaped).
+  if (data.scopeItems?.length || data.scopeSpecifications?.length) {
+    const table = scopeContentHtml(
+      data.scopeItems ?? [],
+      data.scopeSpecifications ?? []
+    );
+    html = html.replace(
+      /(<td[^>]*data-jc="scopeLines"[^>]*>)[\s\S]*?(<\/td>)/i,
+      (_match, open: string, close: string) => `${open}${table}${close}`
+    );
   }
 
   if (options?.autoprint) {

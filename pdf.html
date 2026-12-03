@@ -24,6 +24,8 @@
     --jc-fs-small-table:13px;
     --jc-fs-delivery:18px;
     --jc-fs-scope:20px;
+    --jc-fs-scope-title:17px;
+    --jc-fs-scope-details:15px;
     --jc-fs-notes:20px;
     /* Customer / transport / contact values in the header (the example card
        prints these at about 10pt), the due date, and the inventory rows. */
@@ -511,6 +513,94 @@ td,th{
 
 .scope-text--right{
     border-left:1px solid #666;
+}
+
+/* Order items inside Scope of Work: Qty | Item / specification. */
+.scope-items{
+    width:100%;
+    border-collapse:collapse;
+    table-layout:fixed;
+}
+
+.scope-items th,
+.scope-items td{
+    border:none;
+    border-bottom:1px solid #bbb;
+    padding:4px 6px 4px 0;
+    text-align:left;
+    vertical-align:top;
+    line-height:1.25;
+}
+
+.scope-items th{
+    border-bottom:1.5px solid #2f3138;
+    font-size:var(--jc-fs-small-table);
+}
+
+.scope-items tbody tr{
+    break-inside:avoid;
+    page-break-inside:avoid;
+}
+
+.scope-items tbody tr:last-child td{
+    border-bottom:none;
+}
+
+.scope-items .scope-items-qty{
+    width:76px;
+    text-align:right;
+    padding-right:10px;
+    padding-left:8px;
+}
+
+.scope-items td.scope-items-qty,
+.scope-items-title{
+    font-size:var(--jc-fs-scope-title);
+    font-weight:bold;
+}
+
+.scope-items-details{
+    font-size:var(--jc-fs-scope-details);
+    white-space:pre-line;
+}
+
+/* List of specifications: its own table under the order items. */
+.scope-specs{
+    width:100%;
+    border-collapse:collapse;
+    table-layout:fixed;
+}
+
+.scope-items + .scope-specs{
+    margin-top:14px;
+}
+
+.scope-specs th,
+.scope-specs td{
+    border:none;
+    border-bottom:1px solid #bbb;
+    padding:4px 6px 4px 0;
+    text-align:left;
+    vertical-align:top;
+    line-height:1.25;
+}
+
+.scope-specs th{
+    border-bottom:1.5px solid #2f3138;
+    font-size:var(--jc-fs-small-table);
+}
+
+.scope-specs td{
+    font-size:var(--jc-fs-scope-details);
+}
+
+.scope-specs tbody tr{
+    break-inside:avoid;
+    page-break-inside:avoid;
+}
+
+.scope-specs tbody tr:last-child td{
+    border-bottom:none;
 }
 
 .spec-value{

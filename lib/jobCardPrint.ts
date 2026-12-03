@@ -33,6 +33,10 @@ export interface OfficialJobCardData {
   despatchDate: string;
   deliveryDocket: string;
   scopeLines: string[];
+  /** Order items printed as the Scope of Work table, in place of `scopeLines`. */
+  scopeItems?: { quantity: string; title: string; details: string }[];
+  /** List of specifications, printed as its own table under the order items. */
+  scopeSpecifications?: string[];
   /** Commercial / add-on lines shown on the right of Scope (levy, LOC, warranty…). */
   scopeRightLines: string[];
   scopeType: string;

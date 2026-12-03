@@ -31,6 +31,7 @@ import { JobNotesChatDrawer } from "@/components/JobNotesChatDrawer";
 import { RaisedBySelect } from "@/components/RaisedBySelect";
 import { JobTimelineAnalytics } from "@/components/JobTimelineAnalytics";
 import { JobWorkflowExtrasSection } from "@/components/JobWorkflowExtrasSection";
+import { OrderNumberField } from "@/components/OrderNumberField";
 import { BackToJobsLink } from "@/components/BackToJobsLink";
 import { WidgetCard } from "@/components/JobWidgetCard";
 import {
@@ -1630,6 +1631,9 @@ export function JobWorkflowDashboard({
             <p className="text-sm text-slate-500">
               Raised by: {pd.raisedBy ?? "—"}
             </p>
+            <p className="text-sm text-slate-500">
+              Order No: {job.orderNumber?.trim() || "—"}
+            </p>
             {orderItems.length > 0 && (
               <p className="text-sm text-slate-500">
                 Order Items: {orderItems.length}
@@ -2264,6 +2268,7 @@ export function JobWorkflowDashboard({
               className="mt-1 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-sm"
             />
           </label>
+          <OrderNumberField job={job} />
           {orderItems.length > 0 && (
             <div className="rounded-lg border border-[#E5E7EB] bg-slate-50/60 p-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">

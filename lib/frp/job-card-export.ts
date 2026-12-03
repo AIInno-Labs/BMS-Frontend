@@ -1,5 +1,4 @@
 import type { OfficialJobCardData, JobCardClipRow, JobCardPack } from "@/lib/jobCardPrint";
-import { splitScopeLinesForPrint } from "@/lib/jobCardPrint";
 
 /** Spring `JobCardExportDTO` from `GET /jobs/{id}/job-card`. */
 export interface JobCardExportDTO {
@@ -90,15 +89,13 @@ export function jobCardExportToOfficial(
   }));
 
   const allScope = dto.scopeLines ?? [];
-  const split =
-    Array.isArray(dto.scopeRightLines) && dto.scopeRightLines.length > 0
-      ? {
-          left: allScope.filter(
-            (line) => !dto.scopeRightLines!.includes(line)
-          ),
-          right: dto.scopeRightLines,
-        }
-      : splitScopeLinesForPrint(allScope);
+  // Only lines the backend itself puts in the right column go there; nothing
+  // is moved by matching words in the text.
+  const right = Array.isArray(dto.scopeRightLines) ? dto.scopeRightLines : [];
+  const split = {
+    left: allScope.filter((line) => !right.includes(line)),
+    right,
+  };
 
   return {
     jobNumber: dto.jobNumber ?? "",
