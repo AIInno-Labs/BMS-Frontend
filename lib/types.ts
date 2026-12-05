@@ -103,7 +103,8 @@ export interface JobWorkflowExtras {
  * mapping of business options straight onto timeline stages (see the
  * comments on `selectedTimelineStageIds`). Only `supplyOnly` /
  * `orderFromSupplierSupplyOnly` / `orderFromSupplierFabrication` / `project` /
- * `drawings` / `loc` affect the timeline; the rest are informational only.
+ * `drawings` / `loc` / `siteVisitMeasure` / `installation` affect the
+ * timeline; the rest are informational only.
  */
 export interface ProjectStageRequirements {
   supplyOnly?: boolean;
@@ -114,8 +115,9 @@ export interface ProjectStageRequirements {
   loc?: boolean;
   orderPartsExternal?: boolean;
   warranty?: boolean;
+  /** Shows the Site Visit stage when Project Requirements drive the timeline. */
   siteVisitMeasure?: boolean;
-  /** Informational only — no effect on the timeline. */
+  /** Shows the Installation stage when Project Requirements drive the timeline. */
   installation?: boolean;
   /**
    * Set only by the "Save and Resume" button — distinct from having merely
