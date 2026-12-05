@@ -10,9 +10,11 @@ import {
   ClipboardCheck,
   FileEdit,
   Layers,
+  MapPin,
   PackageCheck,
   PenTool,
   Truck,
+  Wrench,
   X,
 } from "lucide-react";
 import { useAnimatedNumber } from "@/components/analytics/useAnimatedNumber";
@@ -48,9 +50,11 @@ const STAGE_ICONS: Record<
   React.ComponentType<{ className?: string }>
 > = {
   draft: FileEdit,
+  site_visit: MapPin,
   design: PenTool,
   approval: ClipboardCheck,
   production: Layers,
+  installation: Wrench,
   qc: Activity,
   dispatch: Truck,
   completed: PackageCheck,
@@ -591,7 +595,7 @@ export function JobTimelineAnalytics({
 
   // Milestone keys line up 1:1 with the timeline stage ids, so overlay the real
   // percentage/state onto each stage and recompute the headline progress as the
-  // average of the six real milestones (draft..dispatch), matching the backend.
+  // average of the real milestones (draft through dispatch), matching the backend.
   const data = useMemo<JobTimelineAnalyticsData>(() => {
     if (!realStages || realStages.length === 0) return baseData;
     const byKey = new Map<string, FrpJobStageDTO>();
@@ -644,9 +648,11 @@ export function JobTimelineAnalytics({
 
     const ROLLUP: TimelineStageId[] = [
       "draft",
+      "site_visit",
       "design",
       "approval",
       "production",
+      "installation",
       "qc",
       "dispatch",
     ];
@@ -716,7 +722,7 @@ export function JobTimelineAnalytics({
 
   const progressDisplay = useAnimatedNumber(data.overallProgress, 700);
 
-  const lineFillPct = (data.activeIndex / 6) * 100;
+  const lineFillPct = (data.activeIndex / 8) * 100;
 
   // Once setup is saved, only the chosen stages render — fewer nodes means
   // the track itself should shrink too, or two or three nodes end up

@@ -3,9 +3,11 @@ import type { Job } from "@/lib/types";
 
 export const TIMELINE_STAGE_IDS = [
   "draft",
+  "site_visit",
   "design",
   "approval",
   "production",
+  "installation",
   "qc",
   "dispatch",
   "completed",
@@ -36,9 +38,11 @@ export const TIMELINE_STAGES: Array<{
   shortLabel: string;
 }> = [
   { id: "draft", title: "Pending", shortLabel: "Pending" },
+  { id: "site_visit", title: "Site Visit", shortLabel: "Site Visit" },
   { id: "design", title: "Drawing", shortLabel: "Drawing" },
   { id: "approval", title: "Approval", shortLabel: "Approval" },
   { id: "production", title: "Production", shortLabel: "Production" },
+  { id: "installation", title: "Installation", shortLabel: "Install" },
   { id: "qc", title: "QC", shortLabel: "QC" },
   { id: "dispatch", title: "Dispatch", shortLabel: "Dispatch" },
   { id: "completed", title: "Completed", shortLabel: "Done" },
@@ -64,9 +68,11 @@ export function timelineStageInfo(
  * that much is never optional.
  */
 export const CONFIGURABLE_TIMELINE_STAGE_IDS: TimelineStageId[] = [
+  "site_visit",
   "design",
   "approval",
   "production",
+  "installation",
   "qc",
   "dispatch",
 ];
@@ -75,10 +81,11 @@ export const CONFIGURABLE_TIMELINE_STAGE_IDS: TimelineStageId[] = [
  * The "Job Stage Setting" modal's own substage catalog. Drawing/Approval/
  * Production/QC mirror the real operations Status Control seeds per
  * milestone (`JobStageServiceImpl.OPERATIONS_BY_MILESTONE` on the backend),
- * so the names match what the team already sees there. Dispatch has no
- * operations there yet, so it gets a single stand-in entry named after
+ * so the names match what the team already sees there. Installation has no
+ * operations on the server, so it gets a single stand-in entry named after
  * itself — just enough for the "at least one substage checked" rule to
- * apply to it too, without inventing real sub-steps that don't exist yet.
+ * apply to it too. The stand-in id matches the milestone key and is not a
+ * real operation.
  *
  * A stage only appears on the main timeline if at least one of its own
  * substages here is selected — see `selectedTimelineStageIds`.
@@ -88,6 +95,7 @@ export const SELECTABLE_SUBSTAGES: Record<
   Array<{ id: string; title: string }>
 > = {
   draft: [],
+  site_visit: [{ id: "site_visit_completed", title: "Site Visit Completed" }],
   design: [
     { id: "scope", title: "General Arrangement" },
     { id: "cad", title: "Issued for comment" },
@@ -107,13 +115,17 @@ export const SELECTABLE_SUBSTAGES: Record<
     { id: "layup", title: "Fabrication" },
     { id: "cure", title: "Prep for QC" },
   ],
+  installation: [{ id: "installation", title: "Installation" }],
   qc: [
     { id: "visual", title: "Visual Inspection" },
     { id: "photos", title: "Photos added" },
     { id: "dimensional", title: "Dimensional Check" },
     { id: "signoff", title: "QA Sign-off" },
   ],
-  dispatch: [{ id: "dispatch", title: "Dispatch" }],
+  dispatch: [
+    { id: "dispatching", title: "Dispatch" },
+    { id: "documentation", title: "Documentation" },
+  ],
   completed: [],
 };
 
@@ -161,6 +173,8 @@ export function isStageSetupDone(job: Job): boolean {
  *   "LOC" is checked (both off by default).
  * - Approval and Production have no individual toggle — they show unless the
  *   Supply-only/Order-from-Supplier bundle above hides them.
+ * - Site Visit shows only when "Site Visit / Measure" is checked.
+ * - Installation shows only when "Installation" is checked.
  * - Dispatch is never hidden by any of this.
  *
  * Falls back to "everything" until a source has ever been set.
@@ -187,9 +201,9 @@ export function stageKeysForManualSelection(
     const subs = selection[stageId] ?? [];
     if (subs.length === 0) continue;
     keys.add(stageId);
-    // Dispatch's only "substage" is a stand-in for the milestone itself - the
-    // backend seeds it with no operations - so adding it is harmless and
-    // adding the milestone is what matters.
+    // Installation's only entry is a stand-in for the milestone itself — the
+    // backend seeds it with no operations — so sending that id is harmless.
+    // Dispatch, Site Visit and the others name real operations.
     subs.forEach((sub) => keys.add(sub));
   }
   return [...keys];
@@ -224,12 +238,20 @@ export function selectedTimelineStageIds(job: Job): TimelineStageId[] {
         req.supplyOnly ||
         req.orderFromSupplierSupplyOnly ||
         req.orderFromSupplierFabrication;
-      if (supplyPathOnly) return ["dispatch"];
+      if (supplyPathOnly) {
+        const ids: TimelineStageId[] = [];
+        if (req.siteVisitMeasure) ids.push("site_visit");
+        if (req.installation) ids.push("installation");
+        ids.push("dispatch");
+        return ids;
+      }
 
       const ids: TimelineStageId[] = [];
+      if (req.siteVisitMeasure) ids.push("site_visit");
       if (req.project || req.drawings) ids.push("design");
       ids.push("approval");
       ids.push("production");
+      if (req.installation) ids.push("installation");
       if (req.project || req.loc) ids.push("qc");
       ids.push("dispatch");
       return ids;
@@ -403,9 +425,11 @@ function formatStageDate(d: Date): string {
 
 const TEAM_BY_STAGE: Record<TimelineStageId, string> = {
   draft: "Commercial / Estimating",
+  site_visit: "Site Team",
   design: "Engineering & CAD",
   approval: "Project Management",
   production: "Fabrication Team",
+  installation: "Installation Team",
   qc: "Quality Assurance",
   dispatch: "Logistics",
   completed: "Customer Success",
@@ -420,16 +444,16 @@ export function buildJobTimelineAnalytics(
 
   switch (job.status) {
     case "Complete":
-      activeIndex = 6;
+      activeIndex = 8;
       break;
     case "In Fabrication":
-      activeIndex = 3;
+      activeIndex = 4;
       break;
     case "Ready to Manufacture":
-      activeIndex = 3;
+      activeIndex = 4;
       break;
     case "Awaiting Manager Approval":
-      activeIndex = 2;
+      activeIndex = 3;
       break;
     case "On Hold":
       activeIndex = Math.max(1, Math.min(4, 2 + Math.floor(drawingDoneCount / 2)));
@@ -438,8 +462,8 @@ export function buildJobTimelineAnalytics(
       activeIndex = 0;
       break;
     default:
-      if (drawingDoneCount >= 3) activeIndex = 2;
-      else if (drawingDoneCount >= 1) activeIndex = 1;
+      if (drawingDoneCount >= 3) activeIndex = 3;
+      else if (drawingDoneCount >= 1) activeIndex = 2;
       else activeIndex = 0;
   }
 
@@ -447,10 +471,10 @@ export function buildJobTimelineAnalytics(
   const due = job.dueDate ? new Date(job.dueDate) : new Date(raised.getTime() + 14 * 86400000);
   const totalDays = Math.max(7, daysBetween(raised, due));
   const elapsed = daysBetween(raised, new Date());
-  const overallProgress = Math.min(100, Math.round(((activeIndex + 0.35) / 6) * 100));
+  const overallProgress = Math.min(100, Math.round(((activeIndex + 0.35) / 8) * 100));
   const daysRemaining = Math.max(0, daysBetween(new Date(), due));
 
-  const stageOffsets = [0, 2, 5, 9, 12, 14, totalDays];
+  const stageOffsets = [0, 1, 3, 6, 10, 12, 14, 16, totalDays];
   const stageDetails = {} as Record<TimelineStageId, StageDetailInsight>;
 
   const stages: TimelineStageView[] = TIMELINE_STAGES.map((stage, index) => {
@@ -470,7 +494,7 @@ export function buildJobTimelineAnalytics(
         99,
         Math.round(40 + (drawingDoneCount / 5) * 30 + (elapsed / totalDays) * 25)
       );
-      if (job.status === "In Fabrication" && index === 3) completionPct = 68;
+      if (job.status === "In Fabrication" && index === 4) completionPct = 68;
     }
 
     const isQcHold = job.status === "On Hold" && stage.id === "qc";
@@ -496,9 +520,9 @@ export function buildJobTimelineAnalytics(
       dependency:
         index === 0
           ? "Quote acceptance"
-          : index === 3
+          : index === 4
             ? "Drawing Rev A + material release"
-            : index === 4
+            : index === 6
               ? "Production sign-off"
               : `Prior stage: ${TIMELINE_STAGES[index - 1]?.title ?? "—"}`,
       notes: "",
