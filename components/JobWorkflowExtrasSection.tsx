@@ -26,6 +26,10 @@ import {
 } from "@/lib/jobWorkflowExtras";
 import { formatShortDate } from "@/lib/mockData";
 import {
+  stageKeysForRequirements,
+} from "@/lib/jobTimelineAnalytics";
+import {
+  applyJobStageSelection,
   markJobReady,
   setJobRequirement,
   saveJobMeasurements,
@@ -159,6 +163,7 @@ export function JobWorkflowExtrasSection({
   onPreviewFile,
   onDownloadVersionFile,
   onDeletedFile,
+  onStagesChanged,
   onFailedFile,
   onJobChanged,
 }: JobWorkflowExtrasSectionProps) {
@@ -236,8 +241,27 @@ export function JobWorkflowExtrasSection({
         await setJobRequirement(job.dbId, kind, next);
       }
 
+      // And the server is told which stages this path implies, so it stops
+      // emailing, counting and waiting on the ones that no longer apply.
+      // Before the extras are saved: if this fails, the page must not be left
+      // showing a selection the job does not have.
+      await applyJobStageSelection(
+        job.dbId,
+        stageKeysForRequirements({
+          ...job,
+          printDetails: {
+            ...pd,
+            workflowExtras: {
+              ...extras,
+              projectStageRequirements: { ...draftFlags, confirmed: true },
+              stageSelectionSource: "requirements",
+            },
+          },
+        }),
+        "REQUIREMENTS"
+      );
       // Saving the setup counts as Mark Ready. The server only flips isReady
-      // through this call.
+      // through this call, so it is made here once the stages are applied.
       if (job.isReady !== true) {
         await markJobReady(job.dbId);
       }
@@ -255,6 +279,10 @@ export function JobWorkflowExtrasSection({
           },
         },
       });
+      // Always, not only when a requirement row changed: the stage selection
+      // was just reapplied, so Status Control and Document Versions are
+      // showing a tree that may no longer be the job's.
+      onStagesChanged?.();
       await onJobChanged?.();
     } catch (e) {
       setRequirementsSaveError(
