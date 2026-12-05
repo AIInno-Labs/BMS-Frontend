@@ -5,517 +5,265 @@
 <title>Job Card</title>
 
 <style>
-
+/*
+ * FRP job card, laid out after "FRP Job Card v3 - front and back".
+ *
+ * One continuous card: header, Job / Customer / Delivery, the QA notice,
+ * Scope of Work, Specifications, Inventory List, Notes, Pack Dimensions.
+ *
+ * Laid out at A4 size in real units, and dynamic: an empty box is small (two
+ * lines) and grows with its content; whatever does not fit on a page carries
+ * on onto the next one - nothing is cut off, squashed or stretched. An empty
+ * card fits on one page.
+ *
+ * On screen the header is .jc-head. In print, openJobCardPdfPrint.ts draws
+ * it ("Job card" / "Job card - Page N", job number, logo) in the top margin
+ * of every page, with the job / revision footer in the bottom margin; the
+ * rule under it is the head of the .jc-frame table, which the browser
+ * repeats on every page.
+ */
 :root{
-    /*
-     * Font sizes are "design px": the card is laid out 953px wide and then
-     * scaled to the A4 page width (about x0.8 when printed), so the printed
-     * size is roughly 0.6 of the value in pt. Scope of Work and Notes are the
-     * largest on purpose - that is what the workshop reads from paper.
-     * These rules apply on screen and in print, so the pre-print measurement
-     * in openJobCardPdfPrint.ts sees exactly what the printer will.
-     */
-    --jc-fs-header:13px;
-    --jc-fs-header-label:12px;
-    --jc-fs-qa:12px;
-    --jc-fs-notice:12px;
-    --jc-fs-title:15px;
-    --jc-fs-table:14px;
-    --jc-fs-small-table:13px;
-    --jc-fs-delivery:18px;
-    --jc-fs-scope:20px;
-    --jc-fs-scope-title:17px;
-    --jc-fs-scope-details:15px;
-    --jc-fs-notes:20px;
-    /* Customer / transport / contact values in the header (the example card
-       prints these at about 10pt), the due date, and the inventory rows. */
-    --jc-fs-header-value:16.5px;
-    --jc-fs-due:14.4px;
-    --jc-fs-inventory:15.5px;
-    --jc-fs-footer:11px;
+    --jc-ink:#1f2228;
+    --jc-rule:#2f3138;
+    --jc-line:#9a9ca3;
+    --jc-box:#6b6e76;
+    --jc-muted:#6b6e76;
+    --jc-head-bg:#ebecef;
+
+    --jc-fs-kicker:11px;
+    --jc-fs-number:30px;
+    --jc-fs-heading:11.5px;
+    --jc-fs-field:12px;
+    --jc-fs-notice:11.5px;
+    --jc-fs-scope:13.5px;
+    --jc-fs-scope-title:13.5px;
+    --jc-fs-scope-details:12.5px;
+    --jc-fs-spec:13px;
+    --jc-fs-table-head:10.5px;
+    --jc-fs-table:11px;
+    --jc-fs-notes:13.5px;
+    --jc-fs-footer:10px;
+}
+
+@page{
+    size:A4 portrait;
+    margin:30mm 11mm 13mm;
 }
 
 *{
     box-sizing:border-box;
     margin:0;
     padding:0;
-    font-family:Arial, sans-serif;
 }
 
-body{
-    padding:20px;
+html,body{
     background:#fff;
+    color:var(--jc-ink);
+    font-family:Arial, "Helvetica Neue", Helvetica, sans-serif;
+    -webkit-print-color-adjust:exact;
+    print-color-adjust:exact;
 }
 
-body.jc-print{
-    padding:0;
-    margin:0;
-    background:#fff;
-}
-
-.jc-print-viewport{
+/* The printable width of the page: 210mm less the side margins. */
+.jc-card{
+    width:188mm;
     margin:0 auto;
-    position:relative;
 }
 
-.jc-watermark{
-    position:absolute;
-    bottom:4px;
-    left:8px;
-    font-size:var(--jc-fs-footer);
-    font-weight:600;
-    letter-spacing:0.04em;
-    color:rgba(47,49,56,0.38);
-    pointer-events:none;
-    z-index:5;
-    white-space:nowrap;
-}
-
-@page{
-    size:A4 portrait;
-    margin:2mm;
-}
-
-.jc-print-root{
-    width:953px;
-}
-
-.jobcard{
-    width:953px;
-    margin:auto;
-    border:1px solid #666;
-}
-
-table{
-    width:100%;
-    border-collapse:collapse;
-}
-
-td,th{
-    border:1px solid #666;
-    padding:4px;
-    font-size:12px;
-}
-
-/*
- * Word wrap: every box wraps its text and grows downwards instead of
- * clipping or spilling over the next section. "anywhere" also breaks long
- * unbroken strings (emails, URLs, part codes) that would otherwise push a
- * fixed-width cell wider than the card.
- */
-.jobcard td,
-.jobcard th,
-.scope-text,
-.notes-area,
-.delivery-instructions-box{
-    white-space:normal;
+/* Long words (emails, part codes) wrap instead of widening a column. */
+.jc-card td,
+.jc-card th,
+.jc-box,
+.jc-field-value{
     overflow-wrap:anywhere;
-    word-wrap:break-word;
 }
 
-.dark,
-.spec-label,
-.clips-table thead th,
-.small-table thead th{
-    background:#2f3138;
-    color:#fff;
-    font-weight:bold;
-    -webkit-print-color-adjust:exact;
-    print-color-adjust:exact;
-}
-
-.spec-label{
-    font-style:italic;
-    width:50%;
-}
-
-.spec-table td,
-.spec-table th,
-.clips-table td,
-.clips-table th{
-    padding:2px 4px;
-    font-size:var(--jc-fs-small-table);
-    line-height:1.15;
-    height:18px;
-}
-
-.inventory-table {
-    table-layout: fixed;
-    width: 100%;
-    border: none !important;
-}
-
-.inventory-table th {
-    font-size: var(--jc-fs-table);
-}
-
-.inventory-table td {
-    font-size: var(--jc-fs-inventory);
-}
-
-.inventory-table th,
-.inventory-table td {
-    padding: 3px 4px;
-    line-height: 1.25;
-    height: 24px;
-    border: none !important;
-}
-
-.inventory-table thead th {
-    background: #d9d9d9 !important;
-    font-weight: 700;
-    text-align: center;
-}
-
-.inventory-table tr{
-    break-inside:avoid;
-    page-break-inside:avoid;
-}
-
-.inventory-table tr.inventory-blank td {
-    height: 28px;
-    padding-top: 8px;
-    padding-bottom: 8px;
-}
-
-/*
- * Header master table - 953px = 52 spine + 549 info + 352 right (logo + QA).
- * Column widths come from the <colgroup> in the markup below.
- */
-.header-master{
-    width:953px;
-    height:150px;
-    border-collapse:collapse;
-    table-layout:fixed;
-    break-inside:avoid;
-    page-break-inside:avoid;
-}
-
-.header-master td,
-.header-master th{
-    border:1px solid #666;
-    padding:1px 3px;
-    font-size:var(--jc-fs-header);
-    line-height:1.15;
-    vertical-align:middle;
-}
-
-.header-master .label,
-.header-master .h-spine,
-.header-master .h-top-gap,
-.header-master .qa-inner .qa-title,
-.header-master .qa-inner .qa-label,
-.section-title{
-    -webkit-print-color-adjust:exact;
-    print-color-adjust:exact;
-}
-
-.header-master .label{
-    background:#2f3138;
-    color:#fff;
-    font-weight:bold;
-    font-style:italic;
-    font-size:var(--jc-fs-header-label);
-}
-
-.header-master .value{
-    background:#fff;
-    color:#000;
-}
-
-.header-master .h-data .value{
-    font-size:var(--jc-fs-header-value);
-}
-
-.header-master .h-top-gap{
-    width:52px;
-    height:34px;
-    background:#2f3138;
-    padding:0;
-    border-left:none;
-}
-
-.header-master .h-spine{
-    width:52px;
-    background:#2f3138;
-    color:#fff;
-    text-align:center;
-    vertical-align:middle;
-    padding:0;
-    border-left:none;
-}
-
-.header-master .h-right{
-    width:352px;
-    padding:0 8px 6px;
-    vertical-align:top;
-    border-right:none;
-}
-
-.header-master .h-logo-wrap{
-    text-align:center;
-    padding:6px 8px 8px;
-    border:none;
-}
-
-.header-master .h-logo-wrap img{
-    display:block;
-    width:110px;
-    height:auto;
-    margin:0 auto;
-}
-
-.header-master .qa-inner{
+/* ---------- header, repeated on every page ----------
+ * A div, not <header>: Edge hides <header> elements when printing. */
+.jc-frame{
     width:100%;
     border-collapse:collapse;
-    table-layout:fixed;
-    border:1px solid #666;
+    border-spacing:0;
 }
 
-.header-master .qa-inner td,
-.header-master .qa-inner th{
-    border:1px solid #666;
-    padding:0 3px;
-    font-size:var(--jc-fs-qa);
-    line-height:1.1;
+.jc-frame > thead{
+    display:table-header-group;
 }
 
-.header-master .qa-inner .qa-title{
-    background:#2f3138;
-    color:#fff;
-    font-weight:bold;
-    text-align:center;
-    height:18px;
-    font-size:var(--jc-fs-qa);
-    border-top:none;
-    border-left:none;
-    border-right:none;
+.jc-frame > thead > tr > td,
+.jc-frame > tbody > tr > td{
+    padding:0;
+    vertical-align:top;
 }
 
-.header-master .qa-inner .qa-label{
-    background:#2f3138;
-    color:#fff;
-    font-weight:bold;
-    font-style:italic;
-    width:40px;
-    font-size:var(--jc-fs-qa);
+/* Space between the header and the page's content, on every page. */
+.jc-frame > thead > tr > td{
+    padding-bottom:16px;
 }
 
-.header-master .qa-inner .qa-name{ height:30px; }
-.header-master .qa-inner .qa-sign{ height:30px; }
-.header-master .qa-inner .qa-date{ height:30px; }
-
-.header-master .qa-inner tr:last-child td{
-    border-bottom:none;
-}
-
-.header-master .qa-inner tr td:first-child,
-.header-master .qa-inner tr th:first-child{
-    border-left:none;
-}
-
-.header-master .qa-inner tr td:last-child,
-.header-master .qa-inner tr th:last-child{
-    border-right:none;
-}
-
-.header-master .h-spine .job-label{
-    display:inline-block;
-    writing-mode:vertical-rl;
-    transform:rotate(180deg);
-    font-size:16px;
-    font-weight:bold;
-    letter-spacing:0.5px;
-    line-height:1;
-}
-
-.header-master .h-meta td{
-    height:34px;
-}
-
-.header-master .h-meta .value{
-    text-align:center;
-}
-
-/* Row heights are minimums - a wrapped label or value grows its row. */
-.header-master .h-data td{ height:22px; }
-
-.header-master .due-date{
-    color:#e00;
-    font-weight:bold;
-    font-size:var(--jc-fs-due);
-    white-space:nowrap;
-}
-
-.notice-table{
+.jc-head{
+    display:flex;
+    align-items:flex-end;
+    justify-content:space-between;
+    padding-bottom:7px;
+    border-bottom:3px solid var(--jc-rule);
     break-inside:avoid;
-    page-break-inside:avoid;
 }
 
-.notice-table td{
-    height:32px;
-    border:1px solid #666;
-    border-top:none;
-    border-left:none;
-    border-right:none;
-    text-align:center;
-    vertical-align:middle;
-    font-weight:bold;
-    font-size:var(--jc-fs-notice);
-    line-height:1.2;
-    padding:2px 8px;
+.jc-kicker{
+    font-size:var(--jc-fs-kicker);
+    font-weight:700;
+    letter-spacing:0.14em;
+    text-transform:uppercase;
+    color:#4a4d55;
 }
 
-.section-title{
-    background:#2f3138;
-    color:white;
-    font-weight:bold;
-    padding:4px 8px;
-    font-size:var(--jc-fs-title);
-    /* never leave a heading stranded at the bottom of a page */
+.jc-number{
+    font-size:var(--jc-fs-number);
+    font-weight:800;
+    line-height:1.05;
+    margin-top:2px;
+}
+
+.jc-logo{
+    display:block;
+    width:200px;
+    height:auto;
+    margin-bottom:4px;
+}
+
+/* ---------- Job / Customer / Delivery ---------- */
+.jc-info{
+    display:grid;
+    grid-template-columns:24fr 35fr 28fr;
+    column-gap:26px;
+    break-inside:avoid;
+}
+
+.jc-heading{
+    font-size:var(--jc-fs-heading);
+    font-weight:700;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    padding-bottom:4px;
+    border-bottom:2px solid var(--jc-rule);
     break-after:avoid;
     page-break-after:avoid;
 }
 
-.section-block{
-    border:1px solid #666;
-    border-left:none;
-    border-right:none;
-    margin-top:3px;
+.jc-field{
+    display:flex;
+    gap:8px;
+    padding:4px 0 3px;
+    border-bottom:1px solid var(--jc-line);
+    font-size:var(--jc-fs-field);
+    line-height:1.3;
+    min-height:23px;
 }
 
-/* Small, fixed-shape sections stay in one piece; text sections may split. */
-.section-block--keep{
+.jc-field-label{
+    flex:none;
+    font-weight:700;
+}
+
+.jc-info-job .jc-field-label{ width:70px; }
+.jc-info-customer .jc-field-label{ width:66px; }
+.jc-info-delivery .jc-field-label{ width:112px; }
+
+.jc-field-value{
+    flex:1;
+    min-width:0;
+}
+
+.jc-due{
+    color:#d60000;
+    font-weight:700;
+}
+
+/* ---------- notice + QA sign-off ---------- */
+.jc-notice{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    column-gap:18px;
+    margin-top:18px;
+    padding:10px 14px 12px;
+    border:2px solid var(--jc-rule);
+    break-inside:avoid;
+}
+
+.jc-notice-text{
+    font-size:var(--jc-fs-notice);
+    line-height:1.45;
+}
+
+.jc-qa-title{
+    font-size:var(--jc-fs-heading);
+    font-weight:700;
+    letter-spacing:0.12em;
+}
+
+.jc-qa-lines{
+    display:grid;
+    grid-template-columns:1fr 1fr 0.75fr;
+    column-gap:8px;
+    margin-top:12px;
+}
+
+.jc-qa-line{
+    min-height:30px;
+    display:flex;
+    flex-direction:column;
+    justify-content:flex-end;
+}
+
+.jc-qa-value{
+    font-size:var(--jc-fs-field);
+    padding-bottom:2px;
+}
+
+.jc-qa-label{
+    border-top:1px solid var(--jc-rule);
+    padding-top:2px;
+    font-size:var(--jc-fs-field);
+    color:var(--jc-muted);
+}
+
+/* ---------- section titles and boxes ---------- */
+.jc-section{
+    margin-top:18px;
+}
+
+.jc-section > .jc-heading{
+    margin-bottom:8px;
+}
+
+/* Small sections (an empty or short box, Pack Dimensions) move to the next
+ * page whole rather than splitting; long ones flow. */
+.jc-section--keep{
     break-inside:avoid;
     page-break-inside:avoid;
 }
 
-.section-block .section-title{
-    margin:0;
+.jc-box{
+    border:1px solid var(--jc-box);
+    padding:10px 12px;
+    line-height:1.45;
+    /* When a box carries on onto the next page, both parts keep a full border. */
+    -webkit-box-decoration-break:clone;
+    box-decoration-break:clone;
 }
 
-.section-body{
-    padding:2px 0 3px;
+/* Empty boxes are two lines tall; with content they grow as needed. */
+.jc-scope,
+.jc-specs,
+.jc-notes{
+    min-height:56px;
 }
 
-.section-body--photos,
-.section-body--delivery,
-.section-body--scope{
-    padding:3px 6px 4px;
-}
+.jc-scope{ font-size:var(--jc-fs-scope); }
+.jc-notes{ font-size:var(--jc-fs-notes); }
 
-.section-body--notes{
-    padding:0;
-}
-
-.notes-area{
-    min-height:72px;
-    height:auto;
-    box-sizing:border-box;
-    font-size:var(--jc-fs-notes);
-    padding:8px 12px;
-    line-height:1.3;
-}
-
-.scope-area{
-    min-height:90px;
-    height:auto;
-    border-collapse:collapse;
-    width:100%;
-    table-layout:fixed;
-}
-
-.scope-area > tbody > tr > td{
-    border:1px solid #666;
-    vertical-align:top;
-}
-
-.photos-gap,
-.split-gap{
-    width:20%;
-    background:#fff;
-}
-
-.delivery-layout{
-    width:100%;
-    border-collapse:collapse;
-    table-layout:fixed;
-}
-
-.delivery-layout > tbody > tr > td{
-    border:none;
-    padding:0;
-    vertical-align:top;
-}
-
-.delivery-pack-title{
-    font-size:var(--jc-fs-table);
-    font-weight:bold;
-    text-transform:uppercase;
-    margin-bottom:3px;
-}
-
-.delivery-pack-table{
-    width:100%;
-    border-collapse:collapse;
-    table-layout:fixed;
-}
-
-.delivery-pack-table td{
-    border:none;
-    padding:2px 0 3px;
-    font-size:var(--jc-fs-table);
-    line-height:1.4;
-    vertical-align:middle;
-    height:auto;
-}
-
-/* The measurements themselves (not the PACK / LENGTH labels) print at the
-   same ~10pt as the other values on the card. */
-.delivery-pack-table tr:not(:first-child) td:not(:first-child){
-    font-size:var(--jc-fs-header-value);
-}
-
-.delivery-pack-table tr:first-child td{
-    padding:0 0 4px;
-    line-height:1.2;
-}
-
-.delivery-instructions-box{
-    border:1px solid #666;
-    padding:6px 8px;
-    min-height:112px;
-    height:auto;
-    font-size:var(--jc-fs-delivery);
-    line-height:1.3;
-    box-sizing:border-box;
-}
-
-.small-table{
-    width:100%;
-    border-collapse:collapse;
-    table-layout:fixed;
-}
-
-.small-table td,
-.small-table th{
-    height:19px;
-    font-size:var(--jc-fs-small-table);
-    padding:2px 3px;
-}
-
-.scope-area > tbody > tr > td.scope-text{
-    font-size:var(--jc-fs-scope);
-    line-height:1.3;
-    padding:8px 12px;
-    vertical-align:top;
-}
-
-.scope-text--right{
-    border-left:1px solid #666;
-}
-
-/* Order items inside Scope of Work: Qty | Item / specification. */
+/* ---------- order items inside Scope of Work ---------- */
 .scope-items{
     width:100%;
     border-collapse:collapse;
@@ -524,17 +272,18 @@ td,th{
 
 .scope-items th,
 .scope-items td{
-    border:none;
-    border-bottom:1px solid #bbb;
-    padding:4px 6px 4px 0;
+    border-bottom:1px solid #c6c8cd;
+    padding:5px 6px 5px 0;
     text-align:left;
     vertical-align:top;
-    line-height:1.25;
+    line-height:1.3;
 }
 
 .scope-items th{
-    border-bottom:1.5px solid #2f3138;
-    font-size:var(--jc-fs-small-table);
+    border-bottom:1.5px solid var(--jc-rule);
+    font-size:var(--jc-fs-table-head);
+    letter-spacing:0.04em;
+    text-transform:uppercase;
 }
 
 .scope-items tbody tr{
@@ -547,16 +296,16 @@ td,th{
 }
 
 .scope-items .scope-items-qty{
-    width:76px;
+    width:70px;
     text-align:right;
-    padding-right:10px;
+    padding-right:6px;
     padding-left:8px;
 }
 
 .scope-items td.scope-items-qty,
 .scope-items-title{
     font-size:var(--jc-fs-scope-title);
-    font-weight:bold;
+    font-weight:700;
 }
 
 .scope-items-details{
@@ -564,408 +313,219 @@ td,th{
     white-space:pre-line;
 }
 
-/* List of specifications: its own table under the order items. */
-.scope-specs{
+/* ---------- specifications: one box, one line per specification ---------- */
+.jc-specs{
+    font-size:var(--jc-fs-spec);
+}
+
+/* ---------- inventory and pack dimensions tables ---------- */
+.jc-table{
     width:100%;
     border-collapse:collapse;
     table-layout:fixed;
+    border:1px solid var(--jc-box);
 }
 
-.scope-items + .scope-specs{
-    margin-top:14px;
-}
-
-.scope-specs th,
-.scope-specs td{
-    border:none;
-    border-bottom:1px solid #bbb;
-    padding:4px 6px 4px 0;
+.jc-table th,
+.jc-table td{
+    border-top:1px solid var(--jc-box);
+    padding:6px 6px;
+    font-size:var(--jc-fs-table);
+    line-height:1.3;
     text-align:left;
-    vertical-align:top;
-    line-height:1.25;
+    vertical-align:middle;
 }
 
-.scope-specs th{
-    border-bottom:1.5px solid #2f3138;
-    font-size:var(--jc-fs-small-table);
+.jc-table thead th{
+    background:var(--jc-head-bg);
+    font-size:var(--jc-fs-table-head);
+    font-weight:700;
 }
 
-.scope-specs td{
-    font-size:var(--jc-fs-scope-details);
-}
-
-.scope-specs tbody tr{
+.jc-table tr{
     break-inside:avoid;
     page-break-inside:avoid;
 }
 
-.scope-specs tbody tr:last-child td{
-    border-bottom:none;
+/* Inventory: a full grid; each heading is marked with a short divider. */
+.jc-inventory td{
+    border:1px solid var(--jc-box);
+    height:25px;
+    padding:4px 6px;
 }
 
-.spec-value{
-    background:#fff;
-    color:#000;
-    font-weight:normal;
-    font-style:normal;
-    width:50%;
+.jc-inventory thead th{
+    border-bottom:1px solid var(--jc-box);
 }
 
-.photos-layout{
-    width:100%;
-    border-collapse:collapse;
-    table-layout:fixed;
+.jc-inventory thead th + th{
+    border-left:2px solid var(--jc-rule);
 }
 
-.photos-layout > tbody > tr > td{
-    border:none;
-    padding:0;
-    vertical-align:top;
+.jc-inventory td:first-child{
+    font-weight:700;
+}
+
+.jc-inventory td.jc-inventory-empty{
+    color:var(--jc-muted);
+    font-weight:400;
+}
+
+/* Pack dimensions: a full grid. */
+.jc-packs th,
+.jc-packs td{
+    border:1px solid var(--jc-box);
+    height:27px;
+}
+
+.jc-packs tbody td:first-child{
+    color:#3a3d44;
+}
+
+/* ---------- footer ---------- */
+/*
+ * On screen the footer sits under the card. In print it is hidden here and
+ * repeated at the foot of every page by openJobCardPdfPrint.ts.
+ */
+.jc-watermark{
+    width:188mm;
+    margin:14px auto 0;
+    font-size:var(--jc-fs-footer);
+    color:var(--jc-muted);
+    white-space:nowrap;
 }
 
 @media print{
-    html,body{
-        margin:0;
-        padding:0;
-        background:#fff;
-    }
-
-    .header-master .label,
-    .header-master .h-spine,
-    .header-master .h-top-gap,
-    .header-master .qa-inner .qa-title,
-    .header-master .qa-inner .qa-label,
-    .section-title,
-    .spec-label,
-    .clips-table thead th,
-    .small-table thead th{
-        background:#2f3138 !important;
-        color:#fff !important;
-        -webkit-print-color-adjust:exact;
-        print-color-adjust:exact;
-    }
-
-    .header-master .value,
-    .spec-value,
-    .header-master .qa-inner .qa-value{
-        background:#fff !important;
-        color:#000 !important;
-        -webkit-print-color-adjust:exact;
-        print-color-adjust:exact;
-    }
+    .jc-watermark{ display:none; }
+    /* In print the header is drawn in the top margin of every page by
+     * openJobCardPdfPrint.ts; the frame's repeated head keeps only the rule. */
+    .jc-head{ display:none; }
+    .jc-frame > thead > tr > td{ border-top:3px solid var(--jc-rule); }
 }
-
 </style>
 </head>
 
 <body class="jc-print">
 
-<div class="jc-print-viewport">
+<div class="jc-card jc-print-root">
 
-<div class="jc-print-root">
+<table class="jc-frame">
+<thead><tr><td>
 
-<div class="jobcard">
+  <div class="jc-head">
+    <div>
+      <div class="jc-kicker">Job card</div>
+      <div class="jc-number" data-jc="jobNumber"></div>
+    </div>
+    <img class="jc-logo" src="./public/frp-logo-horizontal.png" alt="FRP Engineering">
+  </div>
 
-<!-- HEADER — 953px = 52 spine + 549 info + 352 right (logo + QA) -->
-<table class="header-master" cellspacing="0" cellpadding="0">
-  <colgroup>
-    <col style="width:52px">
-    <col style="width:92px">
-    <col style="width:50px">
-    <col style="width:42px">
-    <col style="width:70px">
-    <col style="width:88px">
-    <col style="width:72px">
-    <col style="width:66px">
-    <col style="width:69px">
-    <col style="width:352px">
-  </colgroup>
+</td></tr></thead>
+<tbody><tr><td>
 
-  <!-- Row 1: top metadata bar (no spine — spine starts row 2) -->
-  <tr class="h-meta">
-    <td class="h-top-gap"></td>
-    <td class="label">Job #</td>
-    <td class="value" data-jc="jobNumber"></td>
-    <td class="label">Date</td>
-    <td class="value" data-jc="date"></td>
-    <td class="label">Due Date</td>
-    <td class="value due-date" data-jc="dueDate"></td>
-    <td class="label">Raised by</td>
-    <td class="value" data-jc="raisedBy"></td>
-    <td rowspan="8" class="h-right">
-      <div class="h-logo-wrap">
-        <img src="./public/frp-logo-lockup-trimmed.png" alt="FRP Engineering">
+<section class="jc-sheet">
+
+  <div class="jc-info">
+    <div class="jc-info-job">
+      <div class="jc-heading">Job</div>
+      <div class="jc-field"><span class="jc-field-label">Date:</span><span class="jc-field-value" data-jc="date"></span></div>
+      <div class="jc-field"><span class="jc-field-label">Due date:</span><span class="jc-field-value jc-due" data-jc="dueDate"></span></div>
+      <div class="jc-field"><span class="jc-field-label">Raised by:</span><span class="jc-field-value" data-jc="raisedBy"></span></div>
+      <div class="jc-field"><span class="jc-field-label">PO no.:</span><span class="jc-field-value" data-jc="purchaseOrderNo"></span></div>
+      <div class="jc-field"><span class="jc-field-label">Account:</span><span class="jc-field-value" data-jc="accountYesNo"></span></div>
+    </div>
+    <div class="jc-info-customer">
+      <div class="jc-heading">Customer</div>
+      <div class="jc-field"><span class="jc-field-label">Customer:</span><span class="jc-field-value" data-jc="customer"></span></div>
+      <div class="jc-field"><span class="jc-field-label">Contact:</span><span class="jc-field-value" data-jc="contactName"></span></div>
+      <div class="jc-field"><span class="jc-field-label">Phone:</span><span class="jc-field-value" data-jc="contactPhone"></span></div>
+      <div class="jc-field"><span class="jc-field-label">Email:</span><span class="jc-field-value" data-jc="contactEmail"></span></div>
+      <div class="jc-field"><span class="jc-field-label">Address:</span><span class="jc-field-value" data-jc="customerAddress"></span></div>
+    </div>
+    <div class="jc-info-delivery">
+      <div class="jc-heading">Delivery</div>
+      <div class="jc-field"><span class="jc-field-label">Transport:</span><span class="jc-field-value" data-jc="transport"></span></div>
+      <div class="jc-field"><span class="jc-field-label">Transport co.:</span><span class="jc-field-value" data-jc="transportCompany"></span></div>
+      <div class="jc-field"><span class="jc-field-label">Account no.:</span><span class="jc-field-value" data-jc="freightAccount"></span></div>
+      <div class="jc-field"><span class="jc-field-label">Consignment no.:</span><span class="jc-field-value" data-jc="consignmentNote"></span></div>
+      <div class="jc-field"><span class="jc-field-label">Despatch date:</span><span class="jc-field-value" data-jc="despatchDate"></span></div>
+      <div class="jc-field"><span class="jc-field-label">Delivery docket:</span><span class="jc-field-value" data-jc="deliveryDocket"></span></div>
+    </div>
+  </div>
+
+  <div class="jc-notice">
+    <div class="jc-notice-text">
+      <strong>IF IN DOUBT &ndash; ASK.</strong> QA cannot be signed off until this job card has
+      been marked with who and when items were packed, and photo evidence is in the job file.
+    </div>
+    <div>
+      <div class="jc-qa-title">QA SIGN-OFF</div>
+      <div class="jc-qa-lines">
+        <div class="jc-qa-line"><span class="jc-qa-value" data-jc="qaName"></span><span class="jc-qa-label">Name</span></div>
+        <div class="jc-qa-line"><span class="jc-qa-value" data-jc="qaSign"></span><span class="jc-qa-label">Signature</span></div>
+        <div class="jc-qa-line"><span class="jc-qa-value" data-jc="qaDate"></span><span class="jc-qa-label">Date</span></div>
       </div>
-      <table class="qa-inner" cellspacing="0" cellpadding="0">
+    </div>
+  </div>
+
+  <div class="jc-section">
+    <div class="jc-heading">Scope of work</div>
+    <div class="jc-box jc-scope" data-jc="scopeLines"></div>
+  </div>
+
+  <div class="jc-section">
+    <div class="jc-heading">Specifications</div>
+    <div class="jc-box jc-specs"><!--JC_SPECS--></div>
+  </div>
+
+  <div class="jc-section">
+    <div class="jc-heading">Inventory list</div>
+    <table class="jc-table jc-inventory">
+      <colgroup>
+        <col style="width:10%"><col style="width:16%"><col style="width:19%"><col style="width:14%">
+        <col style="width:13%"><col style="width:11%"><col style="width:7%"><col style="width:10%">
+      </colgroup>
+      <thead>
         <tr>
-          <th class="qa-title" colspan="2">QA SIGN OFF</th>
+          <th>Group</th><th>Attribute 1</th><th>Attribute 2</th><th>Attribute 3</th>
+          <th>Resin / Material</th><th>Colour</th><th>Qty</th><th>Packed by</th>
         </tr>
-        <tr>
-          <td class="qa-label">Name</td>
-          <td class="qa-value qa-name" data-jc="qaName"></td>
-        </tr>
-        <tr>
-          <td class="qa-label">Sign</td>
-          <td class="qa-value qa-sign" data-jc="qaSign"></td>
-        </tr>
-        <tr>
-          <td class="qa-label">Date</td>
-          <td class="qa-value qa-date" data-jc="qaDate"></td>
-        </tr>
-      </table>
-    </td>
-  </tr>
-
-  <!-- Rows 2–7: JOB CARD spine + customer / transport pairs -->
-  <tr class="h-data r1">
-    <td rowspan="7" class="h-spine"><span class="job-label">JOB CARD</span></td>
-    <td class="label">Customer</td>
-    <td class="value" colspan="3" data-jc="customer"></td>
-    <td class="label">Transport</td>
-    <td class="value" colspan="3" data-jc="transport"></td>
-  </tr>
-  <tr class="h-data r-address">
-    <td class="label">Address</td>
-    <td class="value" colspan="3" data-jc="customerAddress"></td>
-    <td class="label">Transport Company</td>
-    <td class="value" colspan="3" data-jc="transportCompany"></td>
-  </tr>
-  <tr class="h-data r2">
-    <td class="label">Contact Name</td>
-    <td class="value" colspan="3" data-jc="contactName"></td>
-    <td class="label">Account #</td>
-    <td class="value" colspan="3" data-jc="freightAccount"></td>
-  </tr>
-  <tr class="h-data r3">
-    <td class="label">Contact Number</td>
-    <td class="value" colspan="3" data-jc="contactPhone"></td>
-    <td class="label">Consignment Note #</td>
-    <td class="value" colspan="3" data-jc="consignmentNote"></td>
-  </tr>
-  <tr class="h-data r4">
-    <td class="label">Contact Email</td>
-    <td class="value" colspan="3" data-jc="contactEmail"></td>
-    <td class="label"></td>
-    <td class="value" colspan="3"></td>
-  </tr>
-  <tr class="h-data r5">
-    <td class="label">Purchase Order No.</td>
-    <td class="value" colspan="3" data-jc="purchaseOrderNo"></td>
-    <td class="label">Despatch Date</td>
-    <td class="value" colspan="3" data-jc="despatchDate"></td>
-  </tr>
-  <tr class="h-data r6">
-    <td class="label">Account Y / N</td>
-    <td class="value" colspan="3" data-jc="accountYesNo"></td>
-    <td class="label">Delivery Docket #</td>
-    <td class="value" colspan="3" data-jc="deliveryDocket"></td>
-  </tr>
-</table>
-
-<!-- NOTICE -->
-<table class="notice-table" cellspacing="0" cellpadding="0">
-  <tr>
-    <td>
-      IF IN DOUBT - ASK<br>
-      "QA CAN NOT BE SIGNED OFF UNTIL JOB CARD HAS BEEN MARKED WITH WHO AND WHEN ITEMS WERE PACKED AND PHOTO EVIDENCE IS IN JOB FILE".
-    </td>
-  </tr>
-</table>
-
-<!-- SCOPE -->
-<div class="section-block">
-<div class="section-title">
-SCOPE OF WORK
-</div>
-<div class="section-body section-body--scope">
-
-<table class="scope-area">
-
-<tr>
-
-<td width="62%" valign="top" class="scope-text" data-jc="scopeLines"></td>
-
-<td width="38%" valign="top" class="scope-text scope-text--right" data-jc="scopeRightLines"></td>
-
-</tr>
-
-</table>
-
-</div>
-</div>
-
-<!-- INVENTORY -->
-<div class="section-block">
-<div class="section-title">
-INVENTORY
-</div>
-<div class="section-body">
-
-<table class="clips-table inventory-table" style="width:100%">
-<colgroup><col style="width:17%"><col style="width:14%"><col style="width:14%"><col style="width:13%"><col style="width:14%"><col style="width:13%"><col style="width:6%"><col style="width:9%"></colgroup>
-
-<tr>
-<th>Product Group</th>
-<th>Attribute 1</th>
-<th>Attribute 2</th>
-<th>Attribute 3</th>
-<th>Resin / Material</th>
-<th>Primary Colour</th>
-<th>Qty</th>
-<th>Packed by</th>
-</tr>
-
+      </thead>
+      <tbody>
 <!--JC_INVENTORY_ROWS-->
+      </tbody>
+    </table>
+  </div>
 
+  <div class="jc-section">
+    <div class="jc-heading">Notes</div>
+    <div class="jc-box jc-notes" data-jc="notes"></div>
+  </div>
+
+  <div class="jc-section jc-section--keep">
+    <div class="jc-heading">Pack dimensions</div>
+    <table class="jc-table jc-packs">
+      <colgroup><col style="width:13%"><col style="width:29%"><col style="width:29%"><col style="width:29%"></colgroup>
+      <thead>
+        <tr><th></th><th>Pack 1</th><th>Pack 2</th><th>Pack 3</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Length</td><td data-jc="pack.0.length"></td><td data-jc="pack.1.length"></td><td data-jc="pack.2.length"></td></tr>
+        <tr><td>Width</td><td data-jc="pack.0.width"></td><td data-jc="pack.1.width"></td><td data-jc="pack.2.width"></td></tr>
+        <tr><td>Height</td><td data-jc="pack.0.height"></td><td data-jc="pack.1.height"></td><td data-jc="pack.2.height"></td></tr>
+        <tr><td>Weight (kg)</td><td data-jc="pack.0.weightKg"></td><td data-jc="pack.1.weightKg"></td><td data-jc="pack.2.weightKg"></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</section>
+
+</td></tr></tbody>
 </table>
 
 </div>
-</div>
 
-<!-- PHOTOS -->
-<div class="section-block section-block--keep">
-<div class="section-title">
-Photographs and Job check list
-</div>
-<div class="section-body section-body--photos">
-
-<table class="photos-layout" cellspacing="0" cellpadding="0">
-  <colgroup>
-    <col style="width:40%">
-    <col style="width:20%">
-    <col style="width:40%">
-  </colgroup>
-  <tr>
-    <td class="photos-col">
-
-<table class="small-table">
-
-<tr>
-<th>Job Photos</th>
-<th>Initial</th>
-<th>Date</th>
-</tr>
-
-<tr><td>Grating</td><td></td><td></td></tr>
-<tr><td>Structure</td><td></td><td></td></tr>
-<tr><td>Handrail</td><td></td><td></td></tr>
-<tr><td>Clips</td><td></td><td></td></tr>
-<tr><td>Ladder</td><td></td><td></td></tr>
-<tr><td>Miscellaneous</td><td></td><td></td></tr>
-
-</table>
-
-    </td>
-    <td class="photos-gap"></td>
-    <td class="photos-col">
-
-<table class="small-table">
-<colgroup><col style="width:43%"><col style="width:19%"><col style="width:19%"><col style="width:19%"></colgroup>
-
-<tr>
-<th>Bolt List / Size</th>
-<th>QTY</th>
-<th>Date</th>
-<th>Initial</th>
-</tr>
-
-<tr><td></td><td></td><td></td><td></td></tr>
-<tr><td></td><td></td><td></td><td></td></tr>
-<tr><td></td><td></td><td></td><td></td></tr>
-<tr><td></td><td></td><td></td><td></td></tr>
-<tr><td></td><td></td><td></td><td></td></tr>
-<tr><td></td><td></td><td></td><td></td></tr>
-
-</table>
-
-    </td>
-  </tr>
-</table>
-
-</div>
-</div>
-
-<!-- NOTES -->
-<div class="section-block">
-<div class="section-title">
-NOTES
-</div>
-<div class="section-body section-body--notes">
-
-<div class="notes-area" data-jc="notes"></div>
-
-</div>
-</div>
-
-<!-- DELIVERY -->
-<div class="section-block section-block--keep">
-<div class="section-title">
-Pack Dimensions & Delivery Instructions
-</div>
-<div class="section-body section-body--delivery">
-
-<table class="delivery-layout" cellspacing="0" cellpadding="0">
-  <colgroup>
-    <col style="width:40%">
-    <col style="width:20%">
-    <col style="width:40%">
-  </colgroup>
-  <tr>
-    <td>
-      <div class="delivery-pack-title">PACK DIMENSIONS FOR TRANSPORT</div>
-      <table class="delivery-pack-table" cellspacing="0" cellpadding="0">
-        <tr>
-          <td style="width:31%"></td>
-          <td style="width:23%">PACK 1:</td>
-          <td style="width:23%">PACK 2:</td>
-          <td style="width:23%">PACK 3:</td>
-        </tr>
-        <tr>
-          <td>LENGTH -</td>
-          <td data-jc="pack.0.length"></td>
-          <td data-jc="pack.1.length"></td>
-          <td data-jc="pack.2.length"></td>
-        </tr>
-        <tr>
-          <td>WIDTH -</td>
-          <td data-jc="pack.0.width"></td>
-          <td data-jc="pack.1.width"></td>
-          <td data-jc="pack.2.width"></td>
-        </tr>
-        <tr>
-          <td>HEIGHT -</td>
-          <td data-jc="pack.0.height"></td>
-          <td data-jc="pack.1.height"></td>
-          <td data-jc="pack.2.height"></td>
-        </tr>
-        <tr>
-          <td>WEIGHT (KG) -</td>
-          <td data-jc="pack.0.weightKg"></td>
-          <td data-jc="pack.1.weightKg"></td>
-          <td data-jc="pack.2.weightKg"></td>
-        </tr>
-      </table>
-    </td>
-    <td class="split-gap"></td>
-    <td>
-      <div class="delivery-instructions-box">
-        <strong>Delivery instructions</strong>
-        <div data-jc="deliveryInstructions"></div>
-      </div>
-    </td>
-  </tr>
-</table>
-
-</div>
-</div>
-
-</div>
-
-</div>
-
-<div class="jc-watermark">JOB <span data-jc="jobNumberWatermark"></span> · <span data-jc="jobCardVersion"></span></div>
-
-</div>
+<div class="jc-watermark">JOB <span data-jc="jobNumberWatermark"></span> &middot; <span data-jc="jobCardVersion"></span></div>
 
 </body>
 </html>

@@ -51,13 +51,18 @@ const OPERATION_MILESTONE: Record<string, string> = {
   VISUAL: "QC",
   DIMENSIONAL: "QC",
   SIGNOFF: "QC",
+  SITE_VISIT_COMPLETED: "SITE_VISIT",
+  DISPATCHING: "DISPATCH",
+  DOCUMENTATION: "DISPATCH",
 };
 
 const MILESTONE_ORDER = [
   "DRAFT",
+  "SITE_VISIT",
   "DESIGN",
   "APPROVAL",
   "PRODUCTION",
+  "INSTALLATION",
   "QC",
   "DISPATCH",
   "COMPLETED",
@@ -65,9 +70,11 @@ const MILESTONE_ORDER = [
 
 const MILESTONE_LABEL: Record<string, string> = {
   DRAFT: "Pending",
+  SITE_VISIT: "Site Visit",
   DESIGN: "Drawing",
   APPROVAL: "Approval",
   PRODUCTION: "Production",
+  INSTALLATION: "Installation",
   QC: "QC",
   DISPATCH: "Dispatch",
   COMPLETED: "Completed",
@@ -78,6 +85,8 @@ const OPERATION_ORDER: Record<string, string[]> = {
   APPROVAL: ["CLIENT_APPROVAL", "ENGINEER_APPROVAL"],
   PRODUCTION: ["MOULD", "LAYUP", "CURE"],
   QC: ["VISUAL", "DIMENSIONAL", "SIGNOFF"],
+  SITE_VISIT: ["SITE_VISIT_COMPLETED"],
+  DISPATCH: ["DISPATCHING", "DOCUMENTATION"],
 };
 
 /** Uploads first, then drawing/PO review. Keys are eventKey:event. */

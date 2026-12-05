@@ -164,10 +164,17 @@ const STAGE_GROUP_CLASS: Record<JobStageGroup, string> = {
 };
 
 function stageGroupFromKey(stageKey?: string | null): JobStageGroup | null {
-  if (stageKey === "draft" || stageKey === "design" || stageKey === "approval") {
+  if (
+    stageKey === "draft" ||
+    stageKey === "site_visit" ||
+    stageKey === "design" ||
+    stageKey === "approval"
+  ) {
     return "not-started";
   }
-  if (stageKey === "production" || stageKey === "qc") return "manufacturing";
+  if (stageKey === "production" || stageKey === "installation" || stageKey === "qc") {
+    return "manufacturing";
+  }
   if (stageKey === "dispatch" || stageKey === "completed") return "delivered";
   return null;
 }
