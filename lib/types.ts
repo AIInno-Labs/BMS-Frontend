@@ -74,36 +74,29 @@ export interface JobWorkflowExtras {
   paymentReceived?: boolean | null;
   paymentDueDate?: string;
   /**
-   * The "which path does this job take" checkboxes — folded into Project
-   * Requirements. Drives which timeline stages show once `confirmed`
-   * (see `selectedTimelineStageIds` in `lib/jobTimelineAnalytics.ts`).
-   * `undefined`/`confirmed` falsy means the job stays in "Pending" with the
-   * timeline showing (but locking) every stage. Only actually drives the
-   * timeline while `stageSelectionSource` is `"requirements"`.
+   * The "which path does this job take" checkboxes in Project Requirements.
+   * Information about the job only - they change no stages. On jobs set up
+   * before that changed (`stageSelectionSource` `"requirements"`), they still
+   * describe the stages the job was given (see `selectedTimelineStageIds`).
    */
   projectStageRequirements?: ProjectStageRequirements;
   /**
-   * A direct, manual substage pick from the "Job Stage Setting" modal on the
-   * job detail page. Keyed by parent stage id (e.g. `"design"`); a stage
-   * shows on the timeline only if its array here is non-empty. Only
-   * actually drives the timeline while `stageSelectionSource` is `"manual"`.
+   * The substage pick from Job Settings (in Project Requirements) - the one place a
+   * job's timeline is set. Keyed by parent stage id (e.g. `"design"`); a stage
+   * shows on the timeline only if its array here is non-empty.
    */
   manualSelectedSubStageIds?: Record<string, string[]>;
   /**
-   * Which of the two stage-selection mechanisms is currently authoritative
-   * — whichever was saved most recently. Without this, once the modal had
-   * ever been used it would win forever, even after someone went back and
-   * re-confirmed Project Requirements expecting *that* to take effect.
+   * `"manual"`: the timeline comes from `manualSelectedSubStageIds`.
+   * `"requirements"`: an older job whose stages were set by Project
+   * Requirements and not saved since. Unset: every stage shows.
    */
   stageSelectionSource?: "requirements" | "manual";
 }
 
 /**
- * "Plan A" per the client's own spec — a deliberately simple, slightly messy
- * mapping of business options straight onto timeline stages (see the
- * comments on `selectedTimelineStageIds`). Only `supplyOnly` /
- * `orderFromSupplierSupplyOnly` / `orderFromSupplierFabrication` / `project` /
- * `drawings` / `loc` affect the timeline; the rest are informational only.
+ * The Project Requirements path ticks. Information only: none of them change
+ * a job's stages (older jobs aside - see `selectedTimelineStageIds`).
  */
 export interface ProjectStageRequirements {
   supplyOnly?: boolean;
@@ -114,8 +107,9 @@ export interface ProjectStageRequirements {
   loc?: boolean;
   orderPartsExternal?: boolean;
   warranty?: boolean;
+  /** Information only. The Site Visit stage is switched on in Job Settings. */
   siteVisitMeasure?: boolean;
-  /** Informational only — no effect on the timeline. */
+  /** Information only. The Installation stage is switched on in Job Settings. */
   installation?: boolean;
   /**
    * Set only by the "Save and Resume" button — distinct from having merely

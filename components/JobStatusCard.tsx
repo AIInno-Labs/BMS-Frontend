@@ -13,7 +13,11 @@ import {
   listJobStages,
   updateJobStage,
 } from "@/lib/frp/api";
-import { buildJobTimelineAnalytics, isStageSetupDone } from "@/lib/jobTimelineAnalytics";
+import {
+  buildJobTimelineAnalytics,
+  bySubstageDisplayOrder,
+  isStageSetupDone,
+} from "@/lib/jobTimelineAnalytics";
 import type { FrpJobDocumentDTO, FrpJobStageDTO, FrpJobStageUpdateRequest } from "@/lib/frp/job-mapper";
 import {
   emptyPoItemRow,
@@ -259,7 +263,7 @@ export function JobStatusCard({
   // own single tickable item so the stage can still be advanced.
   const items = useMemo<FrpJobStageDTO[]>(() => {
     if (!selected) return [];
-    const kids = (selected.children ?? []).slice().sort(bySortOrder);
+    const kids = (selected.children ?? []).slice().sort(bySubstageDisplayOrder);
     return kids.length ? kids : [selected];
   }, [selected]);
 
