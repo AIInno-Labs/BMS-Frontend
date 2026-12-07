@@ -3,9 +3,11 @@ import type { Job } from "@/lib/types";
 
 export const TIMELINE_STAGE_IDS = [
   "draft",
+  "site_visit",
   "design",
   "approval",
   "production",
+  "installation",
   "qc",
   "dispatch",
   "completed",
@@ -36,9 +38,11 @@ export const TIMELINE_STAGES: Array<{
   shortLabel: string;
 }> = [
   { id: "draft", title: "Pending", shortLabel: "Pending" },
+  { id: "site_visit", title: "Site Visit", shortLabel: "Site Visit" },
   { id: "design", title: "Drawing", shortLabel: "Drawing" },
   { id: "approval", title: "Approval", shortLabel: "Approval" },
   { id: "production", title: "Production", shortLabel: "Production" },
+  { id: "installation", title: "Installation", shortLabel: "Install" },
   { id: "qc", title: "QC", shortLabel: "QC" },
   { id: "dispatch", title: "Dispatch", shortLabel: "Dispatch" },
   { id: "completed", title: "Completed", shortLabel: "Done" },
@@ -64,58 +68,32 @@ export function timelineStageInfo(
  * that much is never optional.
  */
 export const CONFIGURABLE_TIMELINE_STAGE_IDS: TimelineStageId[] = [
+  "site_visit",
   "design",
   "approval",
   "production",
+  "installation",
   "qc",
   "dispatch",
 ];
 
 /**
- * The "Job Stage Setting" modal's own substage catalog. Drawing/Approval/
- * Production/QC mirror the real operations Status Control seeds per
- * milestone (`JobStageServiceImpl.OPERATIONS_BY_MILESTONE` on the backend),
- * so the names match what the team already sees there. Dispatch has no
- * operations there yet, so it gets a single stand-in entry named after
- * itself — just enough for the "at least one substage checked" rule to
- * apply to it too, without inventing real sub-steps that don't exist yet.
- *
- * A stage only appears on the main timeline if at least one of its own
- * substages here is selected — see `selectedTimelineStageIds`.
+ * Display order for a milestone's substages: the server's order, except that
+ * Dispatch shows Documentation before Dispatch. The server seeds them the
+ * other way round and does not make them finish in order, so this only
+ * changes how they are listed. Use for every list of substages, so Job
+ * Settings, the timeline and Status Control agree.
  */
-export const SELECTABLE_SUBSTAGES: Record<
-  TimelineStageId,
-  Array<{ id: string; title: string }>
-> = {
-  draft: [],
-  design: [
-    { id: "scope", title: "General Arrangement" },
-    { id: "cad", title: "Issued for comment" },
-    { id: "rev", title: "Issued for Approval" },
-    { id: "revision", title: "Revision loop" },
-  ],
-  approval: [
-    // Ids must match the backend's real operation keys exactly (odd
-    // formatting and all) — this is what lets a manual pick here actually
-    // filter the real stage tree fetched from Status Control. See
-    // JobStageServiceImpl.OPERATIONS_BY_MILESTONE.
-    { id: "client Approv.", title: "Client Approval" },
-    { id: "engineer Approv.", title: "Engineer Approval" },
-  ],
-  production: [
-    { id: "mould", title: "Shop drawings" },
-    { id: "layup", title: "Fabrication" },
-    { id: "cure", title: "Prep for QC" },
-  ],
-  qc: [
-    { id: "visual", title: "Visual Inspection" },
-    { id: "photos", title: "Photos added" },
-    { id: "dimensional", title: "Dimensional Check" },
-    { id: "signoff", title: "QA Sign-off" },
-  ],
-  dispatch: [{ id: "dispatch", title: "Dispatch" }],
-  completed: [],
-};
+const SUBSTAGES_LISTED_FIRST = new Set(["documentation"]);
+
+export function bySubstageDisplayOrder(
+  a: { stageKey?: string | null; sortOrder?: number | null },
+  b: { stageKey?: string | null; sortOrder?: number | null }
+): number {
+  const first = (s: { stageKey?: string | null }) =>
+    s.stageKey && SUBSTAGES_LISTED_FIRST.has(s.stageKey) ? 0 : 1;
+  return first(a) - first(b) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+}
 
 /**
  * Whether the job has been set up — meaning the timeline can be trusted and
@@ -126,7 +104,7 @@ export const SELECTABLE_SUBSTAGES: Record<
  *
  * - `isReady`, set by Mark Ready, or
  * - `requirementsConfirmedAt`, set when project requirements are saved, or
- * - the Job Stage Setting modal having been used,
+ * - Job Settings having been used,
  *
  * the latter two covering jobs set up before Mark Ready existed, whose
  * flag is false but whose stages were chosen all the same.
@@ -140,42 +118,16 @@ export function isStageSetupDone(job: Job): boolean {
 }
 
 /**
- * Which of the two stage-selection mechanisms is live right now.
- * `stageSelectionSource` is set the moment either one is used — a Project
- * Requirements checkbox saves it immediately (not gated behind "Save and
- * Resume"; that button exists only to switch back to Project Requirements
- * after the modal was used more recently, or to force-confirm without
- * touching a box), and the "Job Stage Setting" modal sets it on save. Once
- * set, this derives the visible stages live from whichever source it names,
- * reacting to every checkbox change immediately rather than waiting for a
- * separate confirm step.
- *
- * "Plan A" per the client's spec for the Project Requirements path —
- * deliberately simple and a little blunt, exactly as specified:
- *
- * - Supply only / Order from Supplier (either variant) hides Drawing,
- *   Approval, Production and QC outright — this takes priority over
- *   everything else below.
- * - Project means "the normal full flow" — Drawing and QC both show.
- * - Otherwise, Drawing only shows if "Drawings" is checked, QC only shows if
- *   "LOC" is checked (both off by default).
- * - Approval and Production have no individual toggle — they show unless the
- *   Supply-only/Order-from-Supplier bundle above hides them.
- * - Dispatch is never hidden by any of this.
- *
- * Falls back to "everything" until a source has ever been set.
- */
-/**
  * The stage keys to send to `PUT /jobs/{id}/stages/selection` for a pick made
- * in the Job Stage Setting modal.
+ * in Job Settings (inside the Project Requirements card).
  *
  * A milestone is included only when at least one of its substages is checked -
- * the modal's own rule - and it travels together with exactly the substages
+ * Job Settings' own rule - and it travels together with exactly the substages
  * that were checked, because naming substages is exact server-side: a
  * milestone sent with two of its three operations switches the third off.
  *
  * `draft` and `completed` are always included. They are not configurable in
- * the modal, and anything absent from this list is switched off, so leaving
+ * Job Settings, and anything absent from this list is switched off, so leaving
  * them out would quietly remove the stage every job starts at and the one it
  * ends at.
  */
@@ -187,23 +139,24 @@ export function stageKeysForManualSelection(
     const subs = selection[stageId] ?? [];
     if (subs.length === 0) continue;
     keys.add(stageId);
-    // Dispatch's only "substage" is a stand-in for the milestone itself - the
-    // backend seeds it with no operations - so adding it is harmless and
-    // adding the milestone is what matters.
+    // Installation's only entry is a stand-in for the milestone itself — the
+    // backend seeds it with no operations — so sending that id is harmless.
+    // Dispatch, Site Visit and the others name real operations.
     subs.forEach((sub) => keys.add(sub));
   }
   return [...keys];
 }
 
 /**
- * The same, for a Project Requirements confirmation. The requirements choose
- * whole milestones, so no substages are named and every operation beneath a
- * chosen milestone stays on.
+ * The milestones a job's timeline shows. Only Job Settings decides this;
+ * Project Requirements are information about the job and change no stages.
+ *
+ * The `"requirements"` branch is for jobs whose stages were set by Project
+ * Requirements before that changed. Their stages were applied on the server at
+ * the time and the ticks have not been saved since, so the ticks still say what
+ * the job has. Saving Project Requirements on such a job records its real
+ * stages as a Job Settings pick (see `ProjectRequirementsCard`).
  */
-export function stageKeysForRequirements(job: Job): string[] {
-  return ["draft", "completed", ...selectedTimelineStageIds(job)];
-}
-
 export function selectedTimelineStageIds(job: Job): TimelineStageId[] {
   const extras = job.printDetails?.workflowExtras;
   const source = extras?.stageSelectionSource;
@@ -218,12 +171,17 @@ export function selectedTimelineStageIds(job: Job): TimelineStageId[] {
   }
 
   if (source === "requirements") {
+    // The rules these jobs were set up under: Supply only / Order from
+    // Supplier keep Dispatch alone; Project or Drawings add Drawing; Project
+    // or LOC add QC; Approval, Production and Dispatch otherwise always show.
     const req = extras?.projectStageRequirements;
     if (req) {
       const supplyPathOnly =
         req.supplyOnly ||
         req.orderFromSupplierSupplyOnly ||
         req.orderFromSupplierFabrication;
+      // Site Visit and Installation came after these jobs were set up, so
+      // the ticks of those names never added stages to them.
       if (supplyPathOnly) return ["dispatch"];
 
       const ids: TimelineStageId[] = [];
@@ -297,7 +255,7 @@ function buildSubStages(
   let defs = SUB_STAGES_BY_PARENT[parentId];
   if (!defs?.length) return undefined;
 
-  // A manual "Job Stage Setting" pick also narrows what shows in this
+  // A Job Settings pick also narrows what shows in this
   // stage's own drill-down — picking only 1 of Drawing's 3 substages
   // should mean only that 1 appears here too, not all 3 regardless.
   const picked = job.printDetails?.workflowExtras?.manualSelectedSubStageIds?.[
@@ -403,9 +361,11 @@ function formatStageDate(d: Date): string {
 
 const TEAM_BY_STAGE: Record<TimelineStageId, string> = {
   draft: "Commercial / Estimating",
+  site_visit: "Site Team",
   design: "Engineering & CAD",
   approval: "Project Management",
   production: "Fabrication Team",
+  installation: "Installation Team",
   qc: "Quality Assurance",
   dispatch: "Logistics",
   completed: "Customer Success",
@@ -420,16 +380,16 @@ export function buildJobTimelineAnalytics(
 
   switch (job.status) {
     case "Complete":
-      activeIndex = 6;
+      activeIndex = 8;
       break;
     case "In Fabrication":
-      activeIndex = 3;
+      activeIndex = 4;
       break;
     case "Ready to Manufacture":
-      activeIndex = 3;
+      activeIndex = 4;
       break;
     case "Awaiting Manager Approval":
-      activeIndex = 2;
+      activeIndex = 3;
       break;
     case "On Hold":
       activeIndex = Math.max(1, Math.min(4, 2 + Math.floor(drawingDoneCount / 2)));
@@ -438,8 +398,8 @@ export function buildJobTimelineAnalytics(
       activeIndex = 0;
       break;
     default:
-      if (drawingDoneCount >= 3) activeIndex = 2;
-      else if (drawingDoneCount >= 1) activeIndex = 1;
+      if (drawingDoneCount >= 3) activeIndex = 3;
+      else if (drawingDoneCount >= 1) activeIndex = 2;
       else activeIndex = 0;
   }
 
@@ -447,10 +407,10 @@ export function buildJobTimelineAnalytics(
   const due = job.dueDate ? new Date(job.dueDate) : new Date(raised.getTime() + 14 * 86400000);
   const totalDays = Math.max(7, daysBetween(raised, due));
   const elapsed = daysBetween(raised, new Date());
-  const overallProgress = Math.min(100, Math.round(((activeIndex + 0.35) / 6) * 100));
+  const overallProgress = Math.min(100, Math.round(((activeIndex + 0.35) / 8) * 100));
   const daysRemaining = Math.max(0, daysBetween(new Date(), due));
 
-  const stageOffsets = [0, 2, 5, 9, 12, 14, totalDays];
+  const stageOffsets = [0, 1, 3, 6, 10, 12, 14, 16, totalDays];
   const stageDetails = {} as Record<TimelineStageId, StageDetailInsight>;
 
   const stages: TimelineStageView[] = TIMELINE_STAGES.map((stage, index) => {
@@ -470,7 +430,7 @@ export function buildJobTimelineAnalytics(
         99,
         Math.round(40 + (drawingDoneCount / 5) * 30 + (elapsed / totalDays) * 25)
       );
-      if (job.status === "In Fabrication" && index === 3) completionPct = 68;
+      if (job.status === "In Fabrication" && index === 4) completionPct = 68;
     }
 
     const isQcHold = job.status === "On Hold" && stage.id === "qc";
@@ -496,9 +456,9 @@ export function buildJobTimelineAnalytics(
       dependency:
         index === 0
           ? "Quote acceptance"
-          : index === 3
+          : index === 4
             ? "Drawing Rev A + material release"
-            : index === 4
+            : index === 6
               ? "Production sign-off"
               : `Prior stage: ${TIMELINE_STAGES[index - 1]?.title ?? "—"}`,
       notes: "",

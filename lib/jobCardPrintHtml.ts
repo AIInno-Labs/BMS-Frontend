@@ -2,20 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { OfficialJobCardData } from "@/lib/jobCardPrint";
-import { padInventoryRowsForPrint } from "@/lib/jobCardPrint";
 import { officialDataToFieldValues } from "@/lib/jobCardPdfFieldMap";
 import { escapeHtml } from "@/lib/escapeHtml";
-import { scopeContentHtml } from "@/lib/jobCardScopeItems";
+import {
+  scopeItemsTableHtml,
+  specificationLinesHtml,
+} from "@/lib/jobCardScopeItems";
 
 /** Multi-line fields: escaped like the rest, but their line breaks survive. */
-const MULTILINE_FIELD_IDS = new Set([
-  "scopeLines",
-  "scopeRightLines",
-  "notes",
-  "deliveryInstructions",
-]);
+const MULTILINE_FIELD_IDS = new Set(["scopeLines", "notes"]);
 
 const INVENTORY_ROWS_MARKER = "<!--JC_INVENTORY_ROWS-->";
+const SPECS_MARKER = "<!--JC_SPECS-->";
 
 let cachedTemplate: string | null = null;
 
@@ -28,6 +26,23 @@ function loadPdfTemplate(): string {
     );
   }
   return cachedTemplate;
+}
+
+let cachedLogoSrc: string | null = null;
+
+/** The logo as a data URL; its public path if the file cannot be read. */
+function logoSrc(): string {
+  if (!cachedLogoSrc) {
+    try {
+      const bytes = fs.readFileSync(
+        path.join(process.cwd(), "public", "frp-logo-horizontal.png")
+      );
+      cachedLogoSrc = `data:image/png;base64,${bytes.toString("base64")}`;
+    } catch {
+      return "/frp-logo-horizontal.png";
+    }
+  }
+  return cachedLogoSrc;
 }
 
 function escapeRegex(value: string): string {
@@ -57,27 +72,33 @@ function fillDataJc(html: string, id: string, raw: string): string {
   );
 }
 
+/**
+ * One row per inventory line - no blank padding rows. Empty descriptive
+ * cells show "—"; Qty and Packed By stay blank so they can be written in.
+ */
 function inventoryRowsHtml(data: OfficialJobCardData): string {
-  const { rows, blankStartIndex } = padInventoryRowsForPrint(data.clipRows);
+  const rows = data.clipRows ?? [];
+  if (rows.length === 0) {
+    return `<tr><td colspan="8" class="jc-inventory-empty">No inventory items</td></tr>`;
+  }
+  const cell = (value: string | undefined | null, dash: boolean) => {
+    const text = escapeHtml((value ?? "").trim());
+    return `<td>${text || (dash ? "—" : "&nbsp;")}</td>`;
+  };
   return rows
-    .map((row, index) => {
-      const blankClass =
-        index >= blankStartIndex ? ' class="inventory-blank"' : "";
-      const cells = [
-        row.productGroup || "",
-        row.attribute1 || "",
-        row.attribute2 || "",
-        row.attribute3 || "",
-        row.resin || "",
-        row.colour || "",
-        (row.qty ?? "").trim(),
-        (row.packedBy ?? "").trim(),
-      ].map((value) => {
-        const escaped = escapeHtml(value.trim());
-        return `<td>${escaped || "&nbsp;"}</td>`;
-      });
-      return `<tr${blankClass}>${cells.join("")}</tr>`;
-    })
+    .map((row) =>
+      [
+        cell(row.productGroup, true),
+        cell(row.attribute1, true),
+        cell(row.attribute2, true),
+        cell(row.attribute3, true),
+        cell(row.resin, true),
+        cell(row.colour, true),
+        cell(row.qty, false),
+        cell(row.packedBy, false),
+      ].join("")
+    )
+    .map((cells) => `<tr>${cells}</tr>`)
     .join("\n");
 }
 
@@ -93,29 +114,22 @@ export function buildJobCardPrintHtml(
 ): string {
   let html = loadPdfTemplate();
 
-  const logoSrc = "/frp-logo-lockup-trimmed.png";
-  html = html.replace(
-    "./public/frp-logo-lockup-trimmed.png",
-    logoSrc
-  );
+  // Embedded, so the print code can redraw it in every page's header.
+  html = html.replaceAll("./public/frp-logo-horizontal.png", logoSrc());
 
   html = html.replace(INVENTORY_ROWS_MARKER, inventoryRowsHtml(data));
 
-  const values = officialDataToFieldValues(data);
+  // Always shown: an empty Specifications box prints small.
+  html = html.replace(SPECS_MARKER, () =>
+    specificationLinesHtml(data.scopeSpecifications ?? [])
+  );
 
-  // The right-hand Scope column only exists for commercial / add-on lines.
-  // With none, drop it so the scope text uses the full width of the card.
-  if (!(values.scopeRightLines ?? "").trim()) {
-    html = html
-      .replace(
-        /<td[^>]*data-jc="scopeRightLines"[^>]*>[\s\S]*?<\/td>/i,
-        ""
-      )
-      .replace(
-        /<td width="62%"([^>]*data-jc="scopeLines")/i,
-        '<td width="100%"$1'
-      );
-  }
+  const values = officialDataToFieldValues(data);
+  // One Scope of Work box: any lines the backend set aside for a second
+  // column follow the others.
+  values.scopeLines = [values.scopeLines, values.scopeRightLines]
+    .filter((v) => (v ?? "").trim())
+    .join("<br>");
 
   for (const [id, value] of Object.entries(values)) {
     // Inventory rows are injected above — skip legacy clip.* bindings.
@@ -123,14 +137,11 @@ export function buildJobCardPrintHtml(
     html = fillDataJc(html, id, value);
   }
 
-  // Filled last: the tables are ready-made markup (their text already escaped).
-  if (data.scopeItems?.length || data.scopeSpecifications?.length) {
-    const table = scopeContentHtml(
-      data.scopeItems ?? [],
-      data.scopeSpecifications ?? []
-    );
+  // Filled last: the table is ready-made markup (its text already escaped).
+  if (data.scopeItems?.length) {
+    const table = scopeItemsTableHtml(data.scopeItems);
     html = html.replace(
-      /(<td[^>]*data-jc="scopeLines"[^>]*>)[\s\S]*?(<\/td>)/i,
+      /(<div[^>]*data-jc="scopeLines"[^>]*>)[\s\S]*?(<\/div>)/i,
       (_match, open: string, close: string) => `${open}${table}${close}`
     );
   }

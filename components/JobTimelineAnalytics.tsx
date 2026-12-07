@@ -10,9 +10,11 @@ import {
   ClipboardCheck,
   FileEdit,
   Layers,
+  MapPin,
   PackageCheck,
   PenTool,
   Truck,
+  Wrench,
   X,
 } from "lucide-react";
 import { useAnimatedNumber } from "@/components/analytics/useAnimatedNumber";
@@ -22,6 +24,7 @@ import {
   buildJobTimelineAnalytics,
   isStageSetupDone,
   selectedTimelineStageIds,
+  bySubstageDisplayOrder,
   type JobTimelineAnalyticsData,
   type StageDetailInsight,
   type TimelineStageId,
@@ -48,9 +51,11 @@ const STAGE_ICONS: Record<
   React.ComponentType<{ className?: string }>
 > = {
   draft: FileEdit,
+  site_visit: MapPin,
   design: PenTool,
   approval: ClipboardCheck,
   production: Layers,
+  installation: Wrench,
   qc: Activity,
   dispatch: Truck,
   completed: PackageCheck,
@@ -123,9 +128,7 @@ function subStagesFromReal(
   milestoneState: TimelineStageView["state"]
 ): TimelineSubStageView[] | undefined {
   if (!children?.length) return undefined;
-  const sorted = [...children].sort(
-    (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
-  );
+  const sorted = [...children].sort(bySubstageDisplayOrder);
 
   const isFinished = (op: FrpJobStageDTO) =>
     op.status === "COMPLETE" || op.status === "SKIPPED";
@@ -591,7 +594,7 @@ export function JobTimelineAnalytics({
 
   // Milestone keys line up 1:1 with the timeline stage ids, so overlay the real
   // percentage/state onto each stage and recompute the headline progress as the
-  // average of the six real milestones (draft..dispatch), matching the backend.
+  // average of the real milestones (draft through dispatch), matching the backend.
   const data = useMemo<JobTimelineAnalyticsData>(() => {
     if (!realStages || realStages.length === 0) return baseData;
     const byKey = new Map<string, FrpJobStageDTO>();
@@ -644,9 +647,11 @@ export function JobTimelineAnalytics({
 
     const ROLLUP: TimelineStageId[] = [
       "draft",
+      "site_visit",
       "design",
       "approval",
       "production",
+      "installation",
       "qc",
       "dispatch",
     ];
@@ -716,17 +721,27 @@ export function JobTimelineAnalytics({
 
   const progressDisplay = useAnimatedNumber(data.overallProgress, 700);
 
-  const lineFillPct = (data.activeIndex / 6) * 100;
+  const lineFillPct = (data.activeIndex / 8) * 100;
 
   // Once setup is saved, only the chosen stages render — fewer nodes means
   // the track itself should shrink too, or two or three nodes end up
   // stretched to the far edges of a row sized for all seven.
+  //
+  // And never a stage the job does not have. Site Visit and Installation are
+  // only seeded on jobs created after they were added, so an older job's tree
+  // has no such milestone and must not show one (the tree also leaves out
+  // switched-off stages). Until the tree arrives, nothing is hidden this way.
+  const realKeys =
+    realStages && realStages.length > 0
+      ? new Set(realStages.map((m) => m.stageKey))
+      : null;
   const visibleStages = data.stages.filter(
     (stage) =>
-      !stageSetupDone ||
-      stage.id === "draft" ||
-      stage.id === "completed" ||
-      selectedStageIds.includes(stage.id)
+      (!realKeys || realKeys.has(stage.id)) &&
+      (!stageSetupDone ||
+        stage.id === "draft" ||
+        stage.id === "completed" ||
+        selectedStageIds.includes(stage.id))
   );
   const timelineTrackWidth = Math.min(
     896,

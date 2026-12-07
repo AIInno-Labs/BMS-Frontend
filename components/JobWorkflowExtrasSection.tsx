@@ -4,10 +4,8 @@ import { useEffect, useState } from "react";
 import {
   ClipboardList,
   FileText,
-  ListChecks,
   Pencil,
   Truck,
-  X,
 } from "lucide-react";
 import { JobFilesDocumentStrip } from "@/components/JobFilesDocumentStrip";
 import type { JobFileFolder } from "@/lib/jobFileFolders";
@@ -25,30 +23,16 @@ import {
   shipmentMethodToLabel,
 } from "@/lib/jobWorkflowExtras";
 import { formatShortDate } from "@/lib/mockData";
-import {
-  stageKeysForRequirements,
-} from "@/lib/jobTimelineAnalytics";
-import {
-  applyJobStageSelection,
-  markJobReady,
-  setJobRequirement,
-  saveJobMeasurements,
-} from "@/lib/frp/api";
+import { saveJobMeasurements } from "@/lib/frp/api";
+import { ProjectRequirementsCard } from "@/components/ProjectRequirementsCard";
 import { isCancelledJob } from "@/lib/frp/job-status";
 import { isJobLockedForCashPayment } from "@/lib/frp/job-cash-payment-gate";
-import {
-  PROJECT_REQUIREMENT_LABELS,
-  STAGE_PATH_REQUIREMENTS,
-  type ProjectRequirementKind,
-} from "@/lib/frp/project-requirements";
 import { userIdToBackend, type JobUpdateAuditAction } from "@/lib/frp/job-mapper";
 import type {
   Job,
   JobCardPrintDetails,
-  JobProjectRequirement,
   JobSchedulingLogistics,
   JobWorkflowExtras,
-  ProjectStageRequirements,
 } from "@/lib/types";
 import { getAssignableWorkers } from "@/lib/workers";
 
@@ -74,14 +58,19 @@ interface JobWorkflowExtrasSectionProps {
   /** Called after a document is soft-deleted, so the parent can refetch the file list. */
   onDeletedFile?: () => void;
   /**
-   * Called after Project Requirements are saved, because saving them reapplies
-   * which stages the job has. Lets the parent refresh the cards that read the
-   * stage tree - their own watch on job.status cannot see a change that leaves
-   * the status alone.
+   * Called after Project Requirements are saved, because saving them can mark
+   * the job Ready. Lets the parent refresh the cards that read the stage tree.
    */
   onStagesChanged?: () => void;
   /** SharePoint FAILED — parent shows delete-and-reupload guidance. */
   onFailedFile?: (file: JobFileRecord) => void;
+  /**
+   * Stages cannot be picked in Job Settings: cancelled, on hold or awaiting
+   * cash payment. The other requirements stay editable.
+   */
+  stagesLocked?: boolean;
+  /** Shown in Job Settings while `stagesLocked`. */
+  stagesLockedReason?: string;
   /** Refetch job after a dedicated API write (requirements, payment, …). */
   onJobChanged?: () => void | Promise<void>;
 }
@@ -106,49 +95,6 @@ function addDaysIso(days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/**
- * The 9 "which path does this job take" checkboxes, in the exact order the
- * client specced them (see `selectedTimelineStageIds` for what each one
- * actually does to the timeline).
- */
-const STAGE_FLAG_ITEMS: {
-  key: keyof ProjectStageRequirements;
-  label: string;
-}[] = [
-  { key: "supplyOnly", label: "Supply only" },
-  {
-    key: "orderFromSupplierSupplyOnly",
-    label: "Order from Supplier – Supply Only",
-  },
-  {
-    key: "orderFromSupplierFabrication",
-    label: "Order from Supplier – Fabrication",
-  },
-  { key: "project", label: "Project" },
-  { key: "orderPartsExternal", label: "Order Parts (External)" },
-  { key: "warranty", label: "Warranty" },
-  { key: "siteVisitMeasure", label: "Site Visit / Measure" },
-  { key: "installation", label: "Installation" },
-];
-
-/** The 4 real (backend) requirements, reordered to slot in after the 9 above. */
-const REQUIREMENT_DISPLAY_ORDER: ProjectRequirementKind[] = [
-  "CASH_PAYMENT_REQUIRED",
-  "SAMPLE_REQUIRED",
-  "DOCUMENTS_REQUIRED",
-  "IGNORE_OVERDUE",
-];
-
-function buildRequirementsDraft(
-  requirements: JobProjectRequirement[]
-): Record<ProjectRequirementKind, boolean> {
-  const draft = {} as Record<ProjectRequirementKind, boolean>;
-  for (const kind of REQUIREMENT_DISPLAY_ORDER) {
-    draft[kind] = requirements.find((r) => r.kind === kind)?.isRequired === true;
-  }
-  return draft;
-}
-
 export function JobWorkflowExtrasSection({
   job,
   pd,
@@ -165,13 +111,14 @@ export function JobWorkflowExtrasSection({
   onDeletedFile,
   onStagesChanged,
   onFailedFile,
+  stagesLocked = false,
+  stagesLockedReason,
   onJobChanged,
 }: JobWorkflowExtrasSectionProps) {
   const cancelled = isCancelledJob(job.status);
   const cashPaymentLocked = isJobLockedForCashPayment(job);
   const editsBlocked = cancelled || cashPaymentLocked;
   const extras = ensureWorkflowExtras(pd.workflowExtras, job);
-  const requirements = job.requirements ?? [];
   const workers = getAssignableWorkers();
   // Everything this panel shows comes from job_scheduling_logistics, the record
   // its own endpoint owns - except production status, which is the job's.
@@ -181,117 +128,6 @@ export function JobWorkflowExtrasSection({
   const responsibleName =
     workers.find((w) => userIdToBackend(w.id) === sl.responsiblePersonId)
       ?.display_name ?? "";
-
-  // Draft state for the whole Project Requirements card — nothing saves
-  // until the button at the bottom is clicked, which is also what decides
-  // whether that button is active or dulled out (see `requirementsDirty`).
-  const [draftFlags, setDraftFlags] = useState<ProjectStageRequirements>(
-    extras.projectStageRequirements ?? {}
-  );
-  const [draftRequirements, setDraftRequirements] = useState<
-    Record<ProjectRequirementKind, boolean>
-  >(() => buildRequirementsDraft(requirements));
-  const [requirementsSaveBusy, setRequirementsSaveBusy] = useState(false);
-  const [requirementsSaveError, setRequirementsSaveError] = useState<
-    string | null
-  >(null);
-
-  useEffect(() => {
-    setDraftFlags(extras.projectStageRequirements ?? {});
-    setDraftRequirements(buildRequirementsDraft(requirements));
-    // extras/requirements are both derived from job — job alone is the real
-    // trigger for "the saved state changed under us, resync the draft".
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job]);
-
-  const savedFlags = extras.projectStageRequirements ?? {};
-  const flagsDirty = STAGE_FLAG_ITEMS.some(
-    ({ key }) => Boolean(draftFlags[key]) !== Boolean(savedFlags[key])
-  );
-  const requirementsDirty = REQUIREMENT_DISPLAY_ORDER.some(
-    (kind) =>
-      draftRequirements[kind] !==
-      (requirements.find((r) => r.kind === kind)?.isRequired === true)
-  );
-  const projectRequirementsDirty = flagsDirty || requirementsDirty;
-
-  const saveProjectRequirements = async () => {
-    if (!job.dbId) return;
-    setRequirementsSaveBusy(true);
-    setRequirementsSaveError(null);
-    try {
-      const changedKinds = REQUIREMENT_DISPLAY_ORDER.filter(
-        (kind) =>
-          draftRequirements[kind] !==
-          (requirements.find((r) => r.kind === kind)?.isRequired === true)
-      );
-      for (const kind of changedKinds) {
-        await setJobRequirement(job.dbId, kind, draftRequirements[kind]);
-      }
-
-      // The path flags are requirements too, not just job-card keys, so they
-      // are written as rows and can be reported on. Only the changed ones, to
-      // keep this to the handful of writes a tick or two implies.
-      const savedFlags = extras.projectStageRequirements ?? {};
-      for (const { kind, flag } of STAGE_PATH_REQUIREMENTS) {
-        const next = draftFlags[flag as keyof ProjectStageRequirements] === true;
-        if (next === (savedFlags[flag as keyof ProjectStageRequirements] === true)) {
-          continue;
-        }
-        await setJobRequirement(job.dbId, kind, next);
-      }
-
-      // And the server is told which stages this path implies, so it stops
-      // emailing, counting and waiting on the ones that no longer apply.
-      // Before the extras are saved: if this fails, the page must not be left
-      // showing a selection the job does not have.
-      await applyJobStageSelection(
-        job.dbId,
-        stageKeysForRequirements({
-          ...job,
-          printDetails: {
-            ...pd,
-            workflowExtras: {
-              ...extras,
-              projectStageRequirements: { ...draftFlags, confirmed: true },
-              stageSelectionSource: "requirements",
-            },
-          },
-        }),
-        "REQUIREMENTS"
-      );
-      // Saving the setup counts as Mark Ready. The server only flips isReady
-      // through this call, so it is made here once the stages are applied.
-      if (job.isReady !== true) {
-        await markJobReady(job.dbId);
-      }
-
-      await onSavePatch({
-        printDetails: {
-          ...pd,
-          workflowExtras: {
-            ...extras,
-            projectStageRequirements: { ...draftFlags, confirmed: true },
-            // Saving here is now the one action that makes Project
-            // Requirements authoritative for the timeline — even if "Job
-            // Stage Setting" was used more recently, this takes over.
-            stageSelectionSource: "requirements",
-          },
-        },
-      });
-      // Always, not only when a requirement row changed: the stage selection
-      // was just reapplied, so Status Control and Document Versions are
-      // showing a tree that may no longer be the job's.
-      onStagesChanged?.();
-      await onJobChanged?.();
-    } catch (e) {
-      setRequirementsSaveError(
-        e instanceof Error ? e.message : "Could not save project requirements"
-      );
-    } finally {
-      setRequirementsSaveBusy(false);
-    }
-  };
 
   const [showLogisticsModal, setShowLogisticsModal] = useState(false);
   // Seeded from the logistics record, so the form opens on what it will save.
@@ -401,141 +237,17 @@ export function JobWorkflowExtrasSection({
   return (
     <>
       <div className="mt-4 space-y-4">
-        <WidgetCard title="Project Requirements" icon={ListChecks}>
-          {(() => {
-            // Prefer the job column; fall back to the card JSON for jobs saved
-            // before stage_selection_source existed.
-            const extrasSource =
-              extras.stageSelectionSource === "manual"
-                ? "MANUAL"
-                : extras.stageSelectionSource === "requirements"
-                  ? "REQUIREMENTS"
-                  : null;
-            const source = job.stageSelectionSource ?? extrasSource;
-
-            if (source === "MANUAL") {
-              return (
-                <span className="mb-2 inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-slate-700">
-                  Stages overridden by job settings
-                </span>
-              );
-            }
-            if (
-              job.requirementsConfirmedAt != null &&
-              source === "REQUIREMENTS"
-            ) {
-              return (
-                <span className="mb-2 inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-sky-800">
-                  Stages overridden by project requirements
-                </span>
-              );
-            }
-            if (job.requirementsConfirmedAt == null) {
-              return (
-                <span className="mb-2 inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-red-700">
-                  Select project requirements
-                </span>
-              );
-            }
-            return null;
-          })()}
-          {requirementsSaveError ? (
-            <p className="mb-2 flex items-start justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-              <span>{requirementsSaveError}</span>
-              <button
-                type="button"
-                onClick={() => setRequirementsSaveError(null)}
-                aria-label="Dismiss"
-                className="shrink-0 rounded p-0.5 text-red-500 hover:bg-red-100 hover:text-red-700"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden />
-              </button>
-            </p>
-          ) : null}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {STAGE_FLAG_ITEMS.map(({ key, label }) => (
-              <label
-                key={key}
-                className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-sm"
-              >
-                <input
-                  type="checkbox"
-                  checked={draftFlags[key] === true}
-                  onChange={(e) =>
-                    setDraftFlags((prev) => ({
-                      ...prev,
-                      [key]: e.target.checked,
-                    }))
-                  }
-                  disabled={
-                    isSaving || requirementsSaveBusy || cancelled || !job.dbId
-                  }
-                  className="h-4 w-4 shrink-0 rounded border-slate-300 text-orange-600"
-                />
-                {label}
-              </label>
-            ))}
-            {REQUIREMENT_DISPLAY_ORDER.map((kind) => {
-              const row = requirements.find(
-                (r: JobProjectRequirement) => r.kind === kind
-              );
-              return (
-                <label
-                  key={kind}
-                  className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-sm"
-                >
-                  <input
-                    type="checkbox"
-                    checked={draftRequirements[kind] === true}
-                    onChange={(e) =>
-                      setDraftRequirements((prev) => ({
-                        ...prev,
-                        [kind]: e.target.checked,
-                      }))
-                    }
-                    disabled={
-                      isSaving || requirementsSaveBusy || cancelled || !job.dbId
-                    }
-                    className="h-4 w-4 shrink-0 rounded border-slate-300 text-orange-600"
-                  />
-                  {row?.label || PROJECT_REQUIREMENT_LABELS[kind]}
-                </label>
-              );
-            })}
-          </div>
-          <p className="mt-3 text-xs text-slate-500">
-            Job type:{" "}
-            <span className="font-medium text-slate-700">
-              {job.jobType || extras.jobType || "—"}
-            </span>
-            {extras.projectedStartDate ? (
-              <>
-                {" "}
-                · Start: {formatShortDate(extras.projectedStartDate)}
-              </>
-            ) : null}
-          </p>
-          <div className="mt-3 flex justify-end">
-            <button
-              type="button"
-              className={`inline-flex items-center justify-center rounded-lg px-3.5 py-1.5 text-xs font-semibold shadow-sm transition-colors disabled:cursor-not-allowed ${
-                projectRequirementsDirty
-                  ? "bg-[#F97316] text-white hover:bg-[#EA580C]"
-                  : "bg-slate-200 text-slate-400"
-              }`}
-              onClick={() => void saveProjectRequirements()}
-              disabled={
-                !projectRequirementsDirty ||
-                isSaving ||
-                requirementsSaveBusy ||
-                cancelled ||
-                !job.dbId
-              }
-            >
-              {requirementsSaveBusy ? "Saving…" : "Save"}
-            </button>
-          </div>
-        </WidgetCard>
+        <ProjectRequirementsCard
+          job={job}
+          pd={pd}
+          extras={extras}
+          isSaving={isSaving}
+          stagesLocked={stagesLocked}
+          stagesLockedReason={stagesLockedReason}
+          onSavePatch={onSavePatch}
+          onStagesChanged={onStagesChanged}
+          onJobChanged={onJobChanged}
+        />
 
         <section className="grid gap-4 lg:grid-cols-2">
           <WidgetCard

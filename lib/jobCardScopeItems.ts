@@ -2,10 +2,11 @@ import type { OfficialJobCardData } from "@/lib/jobCardPrint";
 import { escapeHtml } from "@/lib/escapeHtml";
 
 /**
- * Scope of Work on the printed job card:
- *  1. the job's order items as an Item / specification | Qty table, and
- *  2. under it, the job's List of specifications as its own table - only
- *     when one has been written.
+ * Scope of Work and Specifications on the printed job card:
+ *  - Scope of Work: the job's order items as an Item / specification | Qty
+ *    table;
+ *  - Specifications: the job's List of specifications in one box, a line
+ *    each, the section left out when none has been written.
  * Everything prints as entered - nothing is filtered, reworded or moved.
  */
 
@@ -51,7 +52,8 @@ export function specificationLines(value: unknown): string[] {
     .filter(Boolean);
 }
 
-function itemsTableHtml(rows: ScopeItemRow[]): string {
+/** The Scope of Work table. */
+export function scopeItemsTableHtml(rows: ScopeItemRow[]): string {
   const body = rows
     .map(
       (row) =>
@@ -69,26 +71,9 @@ function itemsTableHtml(rows: ScopeItemRow[]): string {
   );
 }
 
-function specificationsTableHtml(lines: string[]): string {
-  const body = lines
-    .map((line) => `<tr><td>${escapeHtml(line)}</td></tr>`)
-    .join("");
-  return (
-    `<table class="scope-specs">` +
-    `<thead><tr><th>List of specifications</th></tr></thead>` +
-    `<tbody>${body}</tbody></table>`
-  );
-}
-
-/** The Scope of Work body: items table, then the specifications table. */
-export function scopeContentHtml(
-  rows: ScopeItemRow[],
-  specifications: string[]
-): string {
-  return (
-    (rows.length ? itemsTableHtml(rows) : "") +
-    (specifications.length ? specificationsTableHtml(specifications) : "")
-  );
+/** The Specifications box content: one line per specification. */
+export function specificationLinesHtml(lines: string[]): string {
+  return lines.map((line) => `<div>${escapeHtml(line)}</div>`).join("");
 }
 
 /**
