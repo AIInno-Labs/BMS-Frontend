@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useState } from "react";
-import { ChevronDown, ListChecks, X } from "lucide-react";
+import { ChevronDown, ListChecks, SlidersHorizontal, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
   applyJobStageSelection,
@@ -11,7 +11,6 @@ import {
 } from "@/lib/frp/api";
 import type { FrpJobStageDTO, JobUpdateAuditAction } from "@/lib/frp/job-mapper";
 import { isCancelledJob } from "@/lib/frp/job-status";
-import { formatShortDate } from "@/lib/mockData";
 import {
   STAGE_PATH_REQUIREMENTS,
   type ProjectRequirementKind,
@@ -30,16 +29,17 @@ import type {
 } from "@/lib/types";
 
 /**
- * Project Requirements: one collapsible card holding three collapsible
- * sections, each saved by its own button:
- *  - Job Settings: which stages and substages the job goes through - the one
+ * Two cards:
+ *  - Project Requirements (collapsible, starts collapsed, saved by its Save
+ *    button): which stages and substages the job goes through - the one
  *    place the timeline is set;
- *  - Extra Settings: the requirements the client listed;
- *  - Other Requirements: the remaining ticks, kept as information only.
- * Everything starts collapsed.
+ *  - Extra Settings (always open, no Save button): the five requirements the
+ *    client listed, each saved the moment it is clicked.
+ * The former "Other Requirements" ticks are no longer shown; what a job has
+ * saved for them is left as it is.
  */
 
-type Section = "stages" | "extra" | "other";
+type Section = "stages" | "extra";
 
 /** Stored as requirement rows only. */
 type RowKind =
@@ -53,24 +53,13 @@ type Flag = keyof ProjectStageRequirements;
 /** A row-only requirement, or a flag (kept on the job card and as a row). */
 type Tick = { label: string; kind: RowKind } | { label: string; flag: Flag };
 
-const TICKS: Record<"extra" | "other", Tick[]> = {
-  extra: [
-    { label: "Cash Payment Required", kind: "CASH_PAYMENT_REQUIRED" },
-    { label: "Documents Required", kind: "DOCUMENTS_REQUIRED" },
-    { label: "Ignore Overdue", kind: "IGNORE_OVERDUE" },
-    { label: "Warranty", flag: "warranty" },
-    { label: "Sample Required", kind: "SAMPLE_REQUIRED" },
-  ],
-  other: [
-    { label: "Supply only", flag: "supplyOnly" },
-    { label: "Order from Supplier – Supply Only", flag: "orderFromSupplierSupplyOnly" },
-    { label: "Order from Supplier – Fabrication", flag: "orderFromSupplierFabrication" },
-    { label: "Project", flag: "project" },
-    { label: "Order Parts (External)", flag: "orderPartsExternal" },
-    { label: "Site Visit / Measure", flag: "siteVisitMeasure" },
-    { label: "Installation", flag: "installation" },
-  ],
-};
+const EXTRA_TICKS: Tick[] = [
+  { label: "Cash Payment Required", kind: "CASH_PAYMENT_REQUIRED" },
+  { label: "Documents Required", kind: "DOCUMENTS_REQUIRED" },
+  { label: "Ignore Overdue", kind: "IGNORE_OVERDUE" },
+  { label: "Warranty", flag: "warranty" },
+  { label: "Sample Required", kind: "SAMPLE_REQUIRED" },
+];
 
 const tickId = (t: Tick) => ("kind" in t ? t.kind : t.flag);
 
@@ -136,7 +125,6 @@ function Collapsible({
   open,
   onToggle,
   badge,
-  level,
   children,
 }: {
   title: string;
@@ -144,54 +132,34 @@ function Collapsible({
   open: boolean;
   onToggle: () => void;
   badge?: React.ReactNode;
-  level: "card" | "section";
   children: React.ReactNode;
 }) {
   const panelId = useId();
-  const header = (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-expanded={open}
-      aria-controls={panelId}
-      className={`flex w-full items-center gap-2 text-left ${
-        level === "card"
-          ? "text-sm font-semibold text-[#111827]"
-          : "px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-      }`}
-    >
-      {icon}
-      <span className="flex-1">{title}</span>
-      {badge}
-      <ChevronDown
-        className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
-          open ? "rotate-180" : ""
-        }`}
-        aria-hidden
-      />
-    </button>
-  );
-  if (level === "card") {
-    return (
-      <article className="app-card-interactive p-4">
-        {header}
-        {open ? (
-          <div id={panelId} className="mt-3 space-y-3">
-            {children}
-          </div>
-        ) : null}
-      </article>
-    );
-  }
   return (
-    <section className="overflow-hidden rounded-lg border border-[#E5E7EB] bg-white">
-      {header}
+    <article className="app-card-interactive p-4">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-controls={panelId}
+        className="flex w-full items-center gap-2 text-left text-sm font-semibold text-[#111827]"
+      >
+        {icon}
+        <span className="flex-1">{title}</span>
+        {badge}
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
+            open ? "rotate-180" : ""
+          }`}
+          aria-hidden
+        />
+      </button>
       {open ? (
-        <div id={panelId} className="border-t border-[#E5E7EB] p-3">
+        <div id={panelId} className="mt-3 space-y-3">
           {children}
         </div>
       ) : null}
-    </section>
+    </article>
   );
 }
 
@@ -298,24 +266,17 @@ export function ProjectRequirementsCard({
   const dbId = job.dbId;
 
   const [open, setOpen] = useState(false);
-  const [sectionOpen, setSectionOpen] = useState<Record<Section, boolean>>({
-    stages: false,
-    extra: false,
-    other: false,
-  });
 
-  // --- ticks -------------------------------------------------------------
-  // Unsaved changes are kept as edits over the saved values, so saving one
-  // section - which reloads the job - leaves the other sections' edits alone.
+  // --- Extra Settings ticks ----------------------------------------------
+  // Each tick saves as soon as it is clicked; until the job reloads, the
+  // clicked value is shown from `pendingTicks`.
   const savedFlags = extras.projectStageRequirements ?? {};
   const savedTick = (t: Tick): boolean =>
     "kind" in t
       ? (job.requirements ?? []).find((r) => r.kind === t.kind)?.isRequired === true
       : savedFlags[t.flag] === true;
-  const [tickEdits, setTickEdits] = useState<Record<string, boolean>>({});
-  const tickValue = (t: Tick) => tickEdits[tickId(t)] ?? savedTick(t);
-  const changedTicks = (section: "extra" | "other") =>
-    TICKS[section].filter((t) => tickValue(t) !== savedTick(t));
+  const [pendingTicks, setPendingTicks] = useState<Record<string, boolean>>({});
+  const tickValue = (t: Tick) => pendingTicks[tickId(t)] ?? savedTick(t);
 
   // --- stages ------------------------------------------------------------
   const [tree, setTree] = useState<FrpJobStageDTO[] | null>(null);
@@ -344,27 +305,32 @@ export function ProjectRequirementsCard({
     savedStages != null &&
     Object.keys(stageEdits).some((k) => !sameKeys(stageEdits[k], savedStages[k]));
 
-  const dirty: Record<Section, boolean> = {
-    stages: stagesDirty,
-    extra: changedTicks("extra").length > 0,
-    other: changedTicks("other").length > 0,
-  };
-
   // --- save --------------------------------------------------------------
   const [busy, setBusy] = useState<Section | null>(null);
   const [errors, setErrors] = useState<Record<Section, string | null>>({
     stages: null,
     extra: null,
-    other: null,
   });
   const [confirmStages, setConfirmStages] = useState(false);
 
-  const saveSection = async (section: Section) => {
+  /**
+   * Saves the Project Requirements stage pick, or one Extra Settings tick
+   * (`change`) the moment it is clicked.
+   */
+  const saveSection = async (
+    section: Section,
+    change?: { tick: Tick; value: boolean }
+  ) => {
     if (dbId == null) return;
     setBusy(section);
     setErrors((prev) => ({ ...prev, [section]: null }));
+    if (change) {
+      setPendingTicks((prev) => ({ ...prev, [tickId(change.tick)]: change.value }));
+    }
+    const newValue = (t: Tick) =>
+      change && tickId(t) === tickId(change.tick) ? change.value : savedTick(t);
     try {
-      const ticks = section === "stages" ? [] : changedTicks(section);
+      const ticks = change ? [change.tick] : [];
       // Stages first: the server owns the stage tree, so if this fails nothing
       // else is saved and the page does not claim a pick the job lacks.
       if (section === "stages") {
@@ -378,13 +344,13 @@ export function ProjectRequirementsCard({
       // payment is in: every later write in this save would be refused. So it
       // goes last, after the job card and Mark Ready.
       const locksJob = (t: Tick) =>
-        "kind" in t && t.kind === "CASH_PAYMENT_REQUIRED" && tickValue(t);
+        "kind" in t && t.kind === "CASH_PAYMENT_REQUIRED" && newValue(t);
       const writeTick = async (t: Tick) => {
         const kind: ProjectRequirementKind | undefined =
           "kind" in t
             ? t.kind
             : STAGE_PATH_REQUIREMENTS.find((p) => p.flag === t.flag)?.kind;
-        if (kind) await setJobRequirement(dbId, kind, tickValue(t));
+        if (kind) await setJobRequirement(dbId, kind, newValue(t));
       };
       for (const t of ticks.filter((t) => !locksJob(t))) await writeTick(t);
       // Saving the setup counts as Mark Ready, as it always has.
@@ -396,7 +362,7 @@ export function ProjectRequirementsCard({
       // stages were set by the ticks has them written down as the pick they
       // amount to, so the ticks can no longer move them.
       const flagValues = Object.fromEntries(
-        ticks.flatMap((t) => ("flag" in t ? [[t.flag, tickValue(t)]] : []))
+        ticks.flatMap((t) => ("flag" in t ? [[t.flag, newValue(t)]] : []))
       );
       const stageExtras =
         section === "stages"
@@ -422,12 +388,6 @@ export function ProjectRequirementsCard({
       if (section === "stages") {
         setStageEdits({});
         setConfirmStages(false);
-      } else {
-        setTickEdits((prev) => {
-          const next = { ...prev };
-          for (const t of TICKS[section]) delete next[tickId(t)];
-          return next;
-        });
       }
       await loadTree();
       onStagesChanged?.();
@@ -438,6 +398,14 @@ export function ProjectRequirementsCard({
         [section]: e instanceof Error ? e.message : "Could not save",
       }));
     } finally {
+      // Saved: the reloaded job shows the tick. Failed: it shows the old value.
+      if (change) {
+        setPendingTicks((prev) => {
+          const next = { ...prev };
+          delete next[tickId(change.tick)];
+          return next;
+        });
+      }
       setBusy(null);
     }
   };
@@ -448,43 +416,9 @@ export function ProjectRequirementsCard({
   const setStage = (key: string, keys: string[]) =>
     setStageEdits((prev) => ({ ...prev, [key]: keys }));
 
-  const toggleSection = (key: Section) =>
-    setSectionOpen((prev) => ({ ...prev, [key]: !prev[key] }));
-
-  const footer = (section: Section, disabled: boolean) => (
-    <SectionFooter
-      error={errors[section]}
-      onDismissError={() => setErrors((prev) => ({ ...prev, [section]: null }))}
-      dirty={dirty[section]}
-      busy={busy === section}
-      disabled={disabled}
-      onSave={() =>
-        section === "stages" ? setConfirmStages(true) : void saveSection(section)
-      }
-    />
-  );
-
-  const tickGrid = (section: "extra" | "other") => (
-    <>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {TICKS[section].map((t) => (
-          <TickBox
-            key={tickId(t)}
-            label={t.label}
-            checked={tickValue(t)}
-            disabled={ticksDisabled}
-            onChange={(v) => setTickEdits((prev) => ({ ...prev, [tickId(t)]: v }))}
-          />
-        ))}
-      </div>
-      {footer(section, ticksDisabled)}
-    </>
-  );
-
   return (
     <>
       <Collapsible
-        level="card"
         title="Project Requirements"
         icon={<ListChecks className="h-4 w-4 shrink-0 text-[#F97316]" />}
         open={open}
@@ -497,12 +431,7 @@ export function ProjectRequirementsCard({
           ) : null
         }
       >
-        <Collapsible
-          level="section"
-          title="Job Settings"
-          open={sectionOpen.stages}
-          onToggle={() => toggleSection("stages")}
-        >
+        <div>
           <p className="mb-2 text-xs text-slate-500">
             {stagesLocked && stagesLockedReason
               ? stagesLockedReason
@@ -581,39 +510,53 @@ export function ProjectRequirementsCard({
                   );
                 })}
               </div>
-              {footer("stages", stagesDisabled)}
+              <SectionFooter
+                error={errors.stages}
+                onDismissError={() => setErrors((prev) => ({ ...prev, stages: null }))}
+                dirty={stagesDirty}
+                busy={busy === "stages"}
+                disabled={stagesDisabled}
+                onSave={() => setConfirmStages(true)}
+              />
             </>
           )}
-        </Collapsible>
-
-        <Collapsible
-          level="section"
-          title="Extra Settings"
-          open={sectionOpen.extra}
-          onToggle={() => toggleSection("extra")}
-        >
-          {tickGrid("extra")}
-        </Collapsible>
-
-        <Collapsible
-          level="section"
-          title="Other Requirements"
-          open={sectionOpen.other}
-          onToggle={() => toggleSection("other")}
-        >
-          {tickGrid("other")}
-        </Collapsible>
-
-        <p className="text-xs text-slate-500">
-          Job type:{" "}
-          <span className="font-medium text-slate-700">
-            {job.jobType || extras.jobType || "—"}
-          </span>
-          {extras.projectedStartDate
-            ? ` · Start: ${formatShortDate(extras.projectedStartDate)}`
-            : null}
-        </p>
+        </div>
       </Collapsible>
+
+      {/* Always open; each tick saves the moment it is clicked. */}
+      <article className="app-card-interactive p-4">
+        <p className="flex items-center gap-2 text-sm font-semibold text-[#111827]">
+          <SlidersHorizontal className="h-4 w-4 shrink-0 text-[#F97316]" aria-hidden />
+          Extra Settings
+          {busy === "extra" ? (
+            <span className="text-xs font-normal text-slate-500">Saving…</span>
+          ) : null}
+        </p>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {EXTRA_TICKS.map((t) => (
+            <TickBox
+              key={tickId(t)}
+              label={t.label}
+              checked={tickValue(t)}
+              disabled={ticksDisabled}
+              onChange={(value) => void saveSection("extra", { tick: t, value })}
+            />
+          ))}
+        </div>
+        {errors.extra ? (
+          <p className="mt-3 flex items-start justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <span>{errors.extra}</span>
+            <button
+              type="button"
+              onClick={() => setErrors((prev) => ({ ...prev, extra: null }))}
+              aria-label="Dismiss"
+              className="shrink-0 rounded p-0.5 text-red-500 hover:bg-red-100 hover:text-red-700"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          </p>
+        ) : null}
+      </article>
 
       <ConfirmDialog
         open={confirmStages}

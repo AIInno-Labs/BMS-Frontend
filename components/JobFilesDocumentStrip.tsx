@@ -516,7 +516,7 @@ export function JobFilesDocumentStrip({
       <div
         role="tablist"
         aria-label="Document folders"
-        className="mt-3 flex gap-1.5 overflow-x-auto border-b border-[#E5E7EB] pb-2"
+        className="scrollbar-thin mt-3 flex gap-1.5 overflow-x-auto border-b border-[#E5E7EB] pb-2"
       >
         {(
           [
