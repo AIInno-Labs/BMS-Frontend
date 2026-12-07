@@ -9,9 +9,11 @@ import type { JobFileRecord } from "@/lib/jobFilesSort";
  * upload dialog preselects the right folder from a tab.
  */
 export type JobFileFolder =
+  | "site_visit"
   | "drawing"
   | "approval"
   | "production"
+  | "installation"
   | "qc"
   | "dispatch"
   | "others";
@@ -21,18 +23,22 @@ export const JOB_FILE_FOLDERS: {
   label: string;
   stageKey?: string;
 }[] = [
+  { key: "site_visit", label: "Site Visit", stageKey: "site_visit" },
   { key: "drawing", label: "Drawing", stageKey: "design" },
   { key: "approval", label: "Approval", stageKey: "approval" },
   { key: "production", label: "Production / PO", stageKey: "production" },
+  { key: "installation", label: "Installation", stageKey: "installation" },
   { key: "qc", label: "QC", stageKey: "qc" },
   { key: "dispatch", label: "Dispatch", stageKey: "dispatch" },
   { key: "others", label: "Others" },
 ];
 
 const FOLDER_BY_STAGE_KEY: Record<string, JobFileFolder> = {
+  site_visit: "site_visit",
   design: "drawing",
   approval: "approval",
   production: "production",
+  installation: "installation",
   qc: "qc",
   dispatch: "dispatch",
 };

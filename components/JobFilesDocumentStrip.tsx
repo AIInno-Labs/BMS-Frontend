@@ -242,9 +242,11 @@ export function JobFilesDocumentStrip({
 
   const folderCounts = useMemo(() => {
     const counts: Record<JobFileFolder, number> = {
+      site_visit: 0,
       drawing: 0,
       approval: 0,
       production: 0,
+      installation: 0,
       qc: 0,
       dispatch: 0,
       others: 0,
