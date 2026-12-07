@@ -211,9 +211,7 @@ function statusLabelOf(status?: FrpJobStageDTO["status"]): string {
 /** Selected stage's notes: current substage, else any child, else the parent. */
 function notesFromRealStage(milestone: FrpJobStageDTO): string {
   const parent = milestone.notes?.trim() || "";
-  const children = [...(milestone.children ?? [])].sort(
-    (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
-  );
+  const children = [...(milestone.children ?? [])].sort(bySubstageDisplayOrder);
   const pick = (op: FrpJobStageDTO | undefined) => op?.notes?.trim() || "";
   const isFinished = (op: FrpJobStageDTO) =>
     op.status === "COMPLETE" || op.status === "SKIPPED";

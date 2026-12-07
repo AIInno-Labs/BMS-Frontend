@@ -78,21 +78,16 @@ export const CONFIGURABLE_TIMELINE_STAGE_IDS: TimelineStageId[] = [
 ];
 
 /**
- * Display order for a milestone's substages: the server's order, except that
- * Dispatch shows Documentation before Dispatch. The server seeds them the
- * other way round and does not make them finish in order, so this only
- * changes how they are listed. Use for every list of substages, so Job
- * Settings, the timeline and Status Control agree.
+ * Display order for a milestone's substages: the server's order (Dispatching
+ * before Documentation, Site Visit before Site Visit Completed, etc). Use
+ * for every list of substages, so Job Settings, the timeline and Status
+ * Control agree.
  */
-const SUBSTAGES_LISTED_FIRST = new Set(["documentation"]);
-
 export function bySubstageDisplayOrder(
   a: { stageKey?: string | null; sortOrder?: number | null },
   b: { stageKey?: string | null; sortOrder?: number | null }
 ): number {
-  const first = (s: { stageKey?: string | null }) =>
-    s.stageKey && SUBSTAGES_LISTED_FIRST.has(s.stageKey) ? 0 : 1;
-  return first(a) - first(b) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+  return (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
 }
 
 /**
