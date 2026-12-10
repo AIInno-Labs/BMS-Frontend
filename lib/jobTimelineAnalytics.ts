@@ -405,7 +405,15 @@ export function buildJobTimelineAnalytics(
   const overallProgress = Math.min(100, Math.round(((activeIndex + 0.35) / 8) * 100));
   const daysRemaining = Math.max(0, daysBetween(new Date(), due));
 
-  const stageOffsets = [0, 1, 3, 6, 10, 12, 14, 16, totalDays];
+  // Relative weights, not absolute days: scaling to totalDays guarantees every
+  // offset lands at or before the next one, however short the job's actual
+  // due-date window is. A fixed day count for every stage but the last (as
+  // this used to be) breaks that the moment totalDays falls under the fixed
+  // ceiling - Completed would land before Dispatch, QC, or earlier.
+  const STAGE_OFFSET_WEIGHTS = [0, 1, 3, 6, 10, 12, 14, 16, 18];
+  const stageOffsets = STAGE_OFFSET_WEIGHTS.map((weight) =>
+    Math.round((weight / STAGE_OFFSET_WEIGHTS[STAGE_OFFSET_WEIGHTS.length - 1]) * totalDays)
+  );
   const stageDetails = {} as Record<TimelineStageId, StageDetailInsight>;
 
   const stages: TimelineStageView[] = TIMELINE_STAGES.map((stage, index) => {
