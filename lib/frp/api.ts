@@ -15,6 +15,7 @@ import {
   type UpdateUserRequest,
   type UserDTO,
   type GroupChatDTO,
+  type MentionableUserDTO,
   type NotificationDTO,
   type NotificationSummaryDTO,
   type JobEmailRecipientDTO,
@@ -1615,6 +1616,22 @@ export async function postJobMessage(
         tag: opts?.tag ?? null,
       }),
     }
+  );
+}
+
+/**
+ * `GET /jobs/{id}/mentionable-users` — who the caller may `@mention` here.
+ *
+ * MESSAGE_READ, so it works for a chat-only role. Deliberately NOT
+ * `listUsers`: both of that function's branches need a privilege (USER_READ,
+ * or JOB_EMAIL_RECIPIENT_MANAGE) a Fabricator does not hold, which would 403
+ * into an empty picker rather than listing teammates.
+ */
+export async function listMentionableUsers(
+  dbId: string | number
+): Promise<MentionableUserDTO[]> {
+  return frpFetch<MentionableUserDTO[]>(
+    `/jobs/${encodeURIComponent(String(dbId))}/mentionable-users`
   );
 }
 

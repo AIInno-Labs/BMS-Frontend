@@ -2,10 +2,18 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { AtSign, CheckCheck } from "lucide-react";
+import { AtSign, CheckCheck, Users } from "lucide-react";
 import { useNotifications } from "@/context/NotificationContext";
-import type { NotificationDTO } from "@/lib/frp/types";
+import type { NotificationDTO, NotificationType } from "@/lib/frp/types";
 import { Spinner } from "@/components/ui/Loading";
+import { mentionsToPlainText } from "@/lib/chat/mentions";
+
+/** Broadcast vs. targeted — so a direct mention reads differently at a
+ *  glance from an `@all` post. Falls back to the broadcast icon for any
+ *  future type this panel doesn't know about yet. */
+function iconFor(type: NotificationType) {
+  return type === "CHAT_MENTION_USER" ? AtSign : Users;
+}
 
 function relativeTime(iso?: string): string {
   if (!iso) return "";
@@ -97,11 +105,14 @@ export function NotificationPanel({ onClose }: { onClose: () => void }) {
         ) : items.length === 0 ? (
           <p className="px-4 py-8 text-center text-xs text-slate-400">
             Nothing yet. You’ll be notified when someone posts{" "}
-            <span className="font-semibold text-slate-500">@all</span> on a job.
+            <span className="font-semibold text-slate-500">@all</span> on a job,
+            or tags you directly.
           </p>
         ) : (
           <ul className="divide-y divide-slate-100">
-            {items.map((n) => (
+            {items.map((n) => {
+              const Icon = iconFor(n.type);
+              return (
               <li key={n.id}>
                 <button
                   type="button"
@@ -118,7 +129,7 @@ export function NotificationPanel({ onClose }: { onClose: () => void }) {
                     }`}
                     aria-hidden
                   >
-                    <AtSign className="h-3.5 w-3.5" />
+                    <Icon className="h-3.5 w-3.5" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
@@ -137,7 +148,7 @@ export function NotificationPanel({ onClose }: { onClose: () => void }) {
                     </span>
                     {n.bodyPreview ? (
                       <span className="mt-0.5 line-clamp-2 block text-[13px] leading-relaxed text-slate-500">
-                        {n.bodyPreview}
+                        {mentionsToPlainText(n.bodyPreview)}
                       </span>
                     ) : null}
                   </span>
@@ -149,7 +160,8 @@ export function NotificationPanel({ onClose }: { onClose: () => void }) {
                   )}
                 </button>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </div>

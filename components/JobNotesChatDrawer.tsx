@@ -5,6 +5,8 @@ import { JobNotesChatSidebar } from "@/components/JobNotesChatSidebar";
 import { useJobThread } from "@/hooks/useJobThread";
 import { useAuth } from "@/context/AuthContext";
 import { ACCESS_KEYS } from "@/lib/frp/access";
+import { listMentionableUsers } from "@/lib/frp/api";
+import type { MentionableUserDTO } from "@/lib/frp/types";
 
 interface JobNotesChatDrawerProps {
   open: boolean;
@@ -31,12 +33,38 @@ export function JobNotesChatDrawer({
     open
   );
 
-  const handleSend = useCallback(() => {
-    const body = draft.trim();
-    if (!body) return;
-    setDraft("");
-    void send(body);
-  }, [draft, send]);
+  const [mentionableUsers, setMentionableUsers] = useState<MentionableUserDTO[]>([]);
+
+  // Fetched once per drawer-open, not on the 5s poll — the roster is a
+  // privilege map, it doesn't change mid-conversation.
+  useEffect(() => {
+    if (!open || !dbId || !canCompose) {
+      setMentionableUsers([]);
+      return;
+    }
+    let cancelled = false;
+    void listMentionableUsers(dbId)
+      .then((users) => {
+        if (!cancelled) setMentionableUsers(users);
+      })
+      .catch(() => {
+        if (!cancelled) setMentionableUsers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, dbId, canCompose]);
+
+  // `encoded` is the draft with picked `@Name`s turned into mention tokens.
+  const handleSend = useCallback(
+    (encoded: string) => {
+      const body = encoded.trim();
+      if (!body) return;
+      setDraft("");
+      void send(body);
+    },
+    [send]
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -85,6 +113,7 @@ export function JobNotesChatDrawer({
             onClose={onClose}
             canCompose={canCompose}
             currentUserId={user?.id}
+            mentionableUsers={mentionableUsers}
             fillHeight
             className="h-full rounded-none border-0 shadow-none"
           />

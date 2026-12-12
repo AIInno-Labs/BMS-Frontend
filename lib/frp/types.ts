@@ -217,6 +217,15 @@ export interface GroupChatDTO {
    */
   mentionsAll?: boolean;
   /**
+   * Read-only. Users this message mentioned, as RESOLVED by the server - a
+   * subset of what the author typed via `@[Name](user:ID)` markup, with
+   * unknown/unauthorized ids dropped. Same rule as `mentionsAll`: the sender
+   * does not get to declare who was reached, so this is never sent on a
+   * request. Ids only - the display names are already inline in `body`
+   * (canonicalised at post time).
+   */
+  mentionedUserIds?: number[] | null;
+  /**
    * Client-minted idempotency key. Send one on every post: without it a retry
    * after a dropped connection posts the message twice.
    */
@@ -229,8 +238,20 @@ export interface GroupChatDTO {
   sentAt?: string;
 }
 
-/** `com.argus.frp.Enum.NotificationType`. One value today. */
-export type NotificationType = "CHAT_MENTION_ALL";
+/**
+ * One row the `@mention` picker can offer - `GET /jobs/{id}/mentionable-users`.
+ * The same MESSAGE_READ pool `@all` reaches, minus the caller, projected to a
+ * name. Deliberately no email - unlike `UserDTO`, this is readable by every
+ * MESSAGE_READ holder just to find a name to click.
+ */
+export interface MentionableUserDTO {
+  id: number;
+  displayName?: string | null;
+  initials?: string | null;
+}
+
+/** `com.argus.frp.Enum.NotificationType`. */
+export type NotificationType = "CHAT_MENTION_ALL" | "CHAT_MENTION_USER";
 
 /** One row in the notification panel. */
 export interface NotificationDTO {
