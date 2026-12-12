@@ -1,8 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import { ArrowUp, AtSign, Loader2, RotateCw, Shield, X } from "lucide-react";
 import type { PendingMessage } from "@/hooks/useJobThread";
+import type { MentionableUserDTO } from "@/lib/frp/types";
+import { MENTION_TOKEN_RE } from "@/lib/chat/mentions";
+import { useMentionAutocomplete } from "@/hooks/useMentionAutocomplete";
 
 interface JobNotesChatSidebarProps {
   jobId: string;
@@ -21,6 +25,8 @@ interface JobNotesChatSidebarProps {
   /** Whoever's looking at this thread — used to tell "my" bubbles from
    *  everyone else's, so they can render on the right vs. the left. */
   currentUserId?: number;
+  /** Who the `@` picker may offer — the MESSAGE_READ pool, minus the author. */
+  mentionableUsers?: MentionableUserDTO[];
 }
 
 /** Stable colour per author, so the same person keeps the same avatar. */
@@ -92,25 +98,50 @@ type ChatRenderItem =
   | { kind: "message"; key: string | number; message: PendingMessage };
 
 /**
- * Highlights `@all` in a rendered body.
+ * Highlights `@all` and `@[Name](user:id)` mentions in a rendered body.
  *
- * Split on the same token shape the server parses, so what reads as a mention
- * is what actually triggered one.
+ * `matchAll` over the alternation, not `split` — `split` with a capture
+ * group interleaves `undefined` into the result once there's more than one
+ * group, which the per-user pattern has (label + id).
  */
-function renderBody(body: string) {
-  const parts = body.split(/((?<![\w./@-])@all\b)/gi);
-  return parts.map((part, i) =>
-    /^@all$/i.test(part) ? (
+function renderBody(body: string, currentUserId?: number) {
+  const nodes: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let key = 0;
+
+  for (const match of body.matchAll(MENTION_TOKEN_RE)) {
+    const index = match.index ?? 0;
+    if (index > lastIndex) {
+      nodes.push(<span key={key++}>{body.slice(lastIndex, index)}</span>);
+    }
+
+    const [whole, label, id] = match;
+    const isUserMention = label !== undefined;
+    const isCurrentUser = isUserMention && currentUserId != null && Number(id) === currentUserId;
+
+    nodes.push(
       <span
-        key={i}
-        className="rounded bg-orange-100 px-1 font-semibold text-orange-800"
+        key={key++}
+        className={`rounded px-1 font-semibold ${
+          isCurrentUser
+            ? "bg-orange-100 text-orange-800"
+            : isUserMention
+            ? "bg-slate-100 text-slate-700"
+            : "bg-orange-100 text-orange-800"
+        }`}
       >
-        {part}
+        {isUserMention ? `@${label}` : whole}
       </span>
-    ) : (
-      <span key={i}>{part}</span>
-    )
-  );
+    );
+
+    lastIndex = index + whole.length;
+  }
+
+  if (lastIndex < body.length) {
+    nodes.push(<span key={key++}>{body.slice(lastIndex)}</span>);
+  }
+
+  return nodes;
 }
 
 function ThreadMessage({
@@ -118,6 +149,7 @@ function ThreadMessage({
   onRetry,
   isMine,
   connectNext,
+  currentUserId,
 }: {
   message: PendingMessage;
   onRetry: (message: PendingMessage) => void;
@@ -128,7 +160,12 @@ function ThreadMessage({
    *  same-side messages get their own connected line; the line never
    *  crosses from one side to the other. */
   connectNext: boolean;
+  /** For the YOU badge and mention-pill tone — a pending row has none of
+   *  this resolved yet, which is correct: you can't mention yourself. */
+  currentUserId?: number;
 }) {
+  const mentionsMe =
+    currentUserId != null && (message.mentionedUserIds ?? []).includes(currentUserId);
   const name = message.sentByName ?? "You";
   const initials = message.sentByInitials ?? "•";
 
@@ -168,6 +205,12 @@ function ThreadMessage({
               all
             </span>
           ) : null}
+          {mentionsMe ? (
+            <span className="inline-flex items-center gap-0.5 rounded bg-orange-50 px-1 text-[11px] font-semibold uppercase tracking-wide text-orange-700">
+              <AtSign className="h-2.5 w-2.5" aria-hidden />
+              you
+            </span>
+          ) : null}
         </div>
         <div
           className={`inline-block max-w-[95%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-left text-xs leading-relaxed shadow-sm ${
@@ -182,7 +225,7 @@ function ThreadMessage({
               : "border border-slate-200/70 bg-white text-slate-800"
           }`}
         >
-          {renderBody(message.body)}
+          {renderBody(message.body, currentUserId)}
         </div>
         {message.failed ? (
           <button
@@ -214,8 +257,24 @@ export function JobNotesChatSidebar({
   className = "",
   canCompose = true,
   currentUserId,
+  mentionableUsers = [],
 }: JobNotesChatSidebarProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const mention = useMentionAutocomplete(
+    textareaRef,
+    draft,
+    mentionableUsers,
+    (next, caret) => {
+      onDraftChange(next);
+      // The textarea is a controlled input - the caret resets to the end on
+      // re-render, so it has to be restored explicitly after the DOM updates.
+      requestAnimationFrame(() => {
+        textareaRef.current?.setSelectionRange(caret, caret);
+      });
+    }
+  );
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
@@ -363,6 +422,7 @@ export function JobNotesChatSidebar({
                     onRetry={onRetry}
                     isMine={mine}
                     connectNext={connectNext}
+                    currentUserId={currentUserId}
                   />
                 );
               })}
@@ -391,9 +451,13 @@ export function JobNotesChatSidebar({
             </div>
             <textarea
               id={`job-note-${jobId}`}
+              ref={textareaRef}
               value={draft}
               onChange={(e) => onDraftChange(e.target.value)}
+              onSelect={mention.onSelectionChange}
+              onClick={mention.onSelectionChange}
               onKeyDown={(e) => {
+                if (mention.handleKeyDown(e)) return;
                 // Enter sends, Shift+Enter breaks the line — the convention
                 // every chat app has trained people to expect.
                 if (e.key === "Enter" && !e.shiftKey) {
@@ -401,10 +465,47 @@ export function JobNotesChatSidebar({
                   if (canSend) onSend();
                 }
               }}
-              placeholder="Write to the team… type @all to notify everyone"
+              placeholder="Write to the team… @mention someone or type @all to notify everyone"
               rows={1}
               className="max-h-24 min-h-[36px] flex-1 resize-none bg-transparent px-1 py-2 text-xs leading-relaxed text-slate-800 outline-none placeholder:text-slate-400"
             />
+            {mention.open && mention.rect
+              ? createPortal(
+                  <div
+                    className="fixed z-[110] max-h-48 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg"
+                    style={{
+                      bottom: mention.rect.bottom,
+                      left: mention.rect.left,
+                      width: mention.rect.width,
+                    }}
+                  >
+                    {mention.results.map((u, i) => (
+                      <button
+                        key={u.id}
+                        type="button"
+                        className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm ${
+                          i === mention.highlighted ? "bg-slate-50" : ""
+                        } hover:bg-slate-50`}
+                        onMouseDown={(e) => {
+                          // mousedown (not click) fires before the textarea
+                          // blurs, so selectionStart is still valid when
+                          // `select` reads it.
+                          e.preventDefault();
+                          mention.select(u);
+                        }}
+                      >
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-700 text-[10px] font-bold text-white">
+                          {u.initials ?? "•"}
+                        </span>
+                        <span className="truncate font-medium text-slate-800">
+                          {u.displayName ?? `User ${u.id}`}
+                        </span>
+                      </button>
+                    ))}
+                  </div>,
+                  document.body
+                )
+              : null}
             <button
               type="submit"
               disabled={!canSend}
@@ -415,7 +516,7 @@ export function JobNotesChatSidebar({
             </button>
           </div>
           <p className="mt-2 text-center text-[12px] text-slate-400">
-            @all will notify everyone in this chat
+            @all notifies everyone — @mention someone to notify just them
           </p>
         </form>
       )}
