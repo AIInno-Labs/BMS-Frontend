@@ -6,6 +6,7 @@ import { AtSign, CheckCheck, Users } from "lucide-react";
 import { useNotifications } from "@/context/NotificationContext";
 import type { NotificationDTO, NotificationType } from "@/lib/frp/types";
 import { Spinner } from "@/components/ui/Loading";
+import { mentionsToPlainText } from "@/lib/chat/mentions";
 
 /** Broadcast vs. targeted — so a direct mention reads differently at a
  *  glance from an `@all` post. Falls back to the broadcast icon for any
@@ -147,7 +148,7 @@ export function NotificationPanel({ onClose }: { onClose: () => void }) {
                     </span>
                     {n.bodyPreview ? (
                       <span className="mt-0.5 line-clamp-2 block text-[13px] leading-relaxed text-slate-500">
-                        {n.bodyPreview}
+                        {mentionsToPlainText(n.bodyPreview)}
                       </span>
                     ) : null}
                   </span>

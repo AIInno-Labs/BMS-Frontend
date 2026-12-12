@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { ArrowUp, AtSign, Loader2, RotateCw, Shield, X } from "lucide-react";
 import type { PendingMessage } from "@/hooks/useJobThread";
 import type { MentionableUserDTO } from "@/lib/frp/types";
-import { MENTION_TOKEN_RE } from "@/lib/chat/mentions";
+import { MENTION_TOKEN_RE, encodeMentions } from "@/lib/chat/mentions";
 import { useMentionAutocomplete } from "@/hooks/useMentionAutocomplete";
 
 interface JobNotesChatSidebarProps {
@@ -15,7 +15,8 @@ interface JobNotesChatSidebarProps {
   error: string | null;
   draft: string;
   onDraftChange: (value: string) => void;
-  onSend: () => void;
+  /** Called with the body to send — the draft with picked `@Name`s encoded as mention tokens. */
+  onSend: (body: string) => void;
   onRetry: (message: PendingMessage) => void;
   onVisible?: () => void;
   onClose?: () => void;
@@ -276,12 +277,19 @@ export function JobNotesChatSidebar({
     }
   );
 
+  // The textbox shows picked users as plain `@Name`; turn those back into
+  // `@[Name](user:id)` tokens only at send time, so the server still records
+  // and notifies the mention.
+  const sendDraft = useCallback(() => {
+    onSend(encodeMentions(draft, mention.picked));
+  }, [onSend, draft, mention.picked]);
+
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
-      onSend();
+      sendDraft();
     },
-    [onSend]
+    [sendDraft]
   );
 
   // `messages` arrives newest-first from the server (convenient for the
@@ -462,7 +470,7 @@ export function JobNotesChatSidebar({
                 // every chat app has trained people to expect.
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
-                  if (canSend) onSend();
+                  if (canSend) sendDraft();
                 }
               }}
               placeholder="Write to the team… @mention someone or type @all to notify everyone"

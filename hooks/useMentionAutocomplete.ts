@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { MentionableUserDTO } from "@/lib/frp/types";
-import { findMentionTrigger, insertMention, type MentionTrigger } from "@/lib/chat/mentions";
+import {
+  findMentionTrigger,
+  insertMention,
+  mentionLabel,
+  type MentionTrigger,
+  type PickedMention,
+} from "@/lib/chat/mentions";
 
 export interface MentionDropdownRect {
   bottom: number;
@@ -30,8 +36,18 @@ export function useMentionAutocomplete(
   const [trigger, setTrigger] = useState<MentionTrigger | null>(null);
   const [highlighted, setHighlighted] = useState(0);
   const [rect, setRect] = useState<MentionDropdownRect | null>(null);
+  // Users picked into the current draft: the draft shows them as `@Name`, and
+  // `encodeMentions` needs their ids to send them as mentions.
+  const [picked, setPicked] = useState<PickedMention[]>([]);
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
   const draftRef = useRef(draft);
   draftRef.current = draft;
+
+  // A sent (cleared) draft starts the next message with nothing picked.
+  useEffect(() => {
+    if (draft === "") setPicked([]);
+  }, [draft]);
 
   function recompute() {
     const el = textareaRef.current;
@@ -40,7 +56,11 @@ export function useMentionAutocomplete(
       return;
     }
     const caret = el.selectionStart ?? 0;
-    const next = findMentionTrigger(el.value, caret);
+    const next = findMentionTrigger(
+      el.value,
+      caret,
+      pickedRef.current.map((p) => p.label)
+    );
     setTrigger(next);
     setHighlighted(0);
   }
@@ -88,6 +108,9 @@ export function useMentionAutocomplete(
     if (!el || !trigger) return;
     const caret = el.selectionStart ?? draftRef.current.length;
     const { value, caret: nextCaret } = insertMention(draftRef.current, trigger, user, caret);
+    const entry = { label: mentionLabel(user), id: user.id };
+    pickedRef.current = [...pickedRef.current.filter((p) => p.label !== entry.label), entry];
+    setPicked(pickedRef.current);
     onChange(value, nextCaret);
     setTrigger(null);
   }
@@ -126,5 +149,7 @@ export function useMentionAutocomplete(
     select,
     handleKeyDown,
     onSelectionChange: recompute,
+    /** Users picked into the draft, for `encodeMentions` on send. */
+    picked,
   };
 }

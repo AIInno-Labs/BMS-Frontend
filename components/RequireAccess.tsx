@@ -26,14 +26,18 @@ export function RequireAccess({
   fallbackHref?: string;
   children: React.ReactNode;
 }) {
-  const { loading, isAuthenticated, can } = useAuth();
+  const { loading, isAuthenticated, can, isOrgAdmin } = useAuth();
   const router = useRouter();
   const allowed = can(accessKey);
+  // The workshop dashboard at `/` is not an org admin's page, so a denied org
+  // admin (e.g. one opening a job from a chat notification) goes to their own
+  // dashboard instead.
+  const redirectTo = isOrgAdmin && fallbackHref === "/" ? "/org" : fallbackHref;
 
   useEffect(() => {
     if (loading || !isAuthenticated) return;
-    if (!allowed) router.replace(fallbackHref);
-  }, [loading, isAuthenticated, allowed, router, fallbackHref]);
+    if (!allowed) router.replace(redirectTo);
+  }, [loading, isAuthenticated, allowed, router, redirectTo]);
 
   if (loading || !isAuthenticated || !allowed) {
     return (

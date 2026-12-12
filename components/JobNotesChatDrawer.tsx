@@ -55,12 +55,16 @@ export function JobNotesChatDrawer({
     };
   }, [open, dbId, canCompose]);
 
-  const handleSend = useCallback(() => {
-    const body = draft.trim();
-    if (!body) return;
-    setDraft("");
-    void send(body);
-  }, [draft, send]);
+  // `encoded` is the draft with picked `@Name`s turned into mention tokens.
+  const handleSend = useCallback(
+    (encoded: string) => {
+      const body = encoded.trim();
+      if (!body) return;
+      setDraft("");
+      void send(body);
+    },
+    [send]
+  );
 
   useEffect(() => {
     if (!open) return;
