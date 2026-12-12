@@ -27,6 +27,46 @@ function AuditIcon({ type }: { type: JobAuditIcon }) {
   }
 }
 
+/**
+ * An entry's details, in place: "…" until clicked, then the full text, which
+ * closes again when clicked.
+ */
+function AuditDetails({ details }: { details: string }) {
+  const [open, setOpen] = useState(false);
+  return open ? (
+    // A span, not a <button>: a button is laid out as one box, so the text
+    // would break out of the sentence onto lines of its own instead of
+    // wrapping with it.
+    <span
+      role="button"
+      tabIndex={0}
+      onClick={() => setOpen(false)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          setOpen(false);
+        }
+      }}
+      title="Hide details"
+      aria-expanded
+      className="cursor-pointer font-normal text-slate-600 hover:text-slate-800"
+    >
+      {details}
+    </span>
+  ) : (
+    <button
+      type="button"
+      onClick={() => setOpen(true)}
+      title="Show details"
+      aria-label="Show details"
+      aria-expanded={false}
+      className="mx-0.5 inline-flex h-5 items-center rounded-md bg-slate-100 px-2 align-middle text-sm font-semibold leading-none text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-700"
+    >
+      …
+    </button>
+  );
+}
+
 function useAuditPageSize(): number {
   const [size, setSize] = useState(8);
   useEffect(() => {
@@ -157,6 +197,13 @@ export function ActivityAuditTrail({
                 <div className="min-w-0 flex-1 pt-0.5">
                   <p className="break-words text-sm font-medium text-slate-900 sm:text-base">
                     {entry.title}
+                    {entry.details ? (
+                      <>
+                        {" — "}
+                        <AuditDetails details={entry.details} />
+                      </>
+                    ) : null}
+                    {entry.suffix ? ` ${entry.suffix}` : null}
                   </p>
                   <p className="mt-1 text-sm text-slate-600 sm:text-base">
                     {entry.timestamp}

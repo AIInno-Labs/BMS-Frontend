@@ -160,6 +160,9 @@ function mapAuditRow(row: FrpJobAuditHistoryDTO): JobAuditEntry {
   }
 
   const detail = describeDetail(row.detail);
+  // Shown collapsed to "…" in the trail: the raw field list is for the record,
+  // and spelled out on every line it buries the event itself.
+  let details: string | undefined;
   if (code === "DUE_DATE_CHANGED" && row.detail) {
     const from =
       row.detail.from != null && row.detail.from !== ""
@@ -175,17 +178,16 @@ function mapAuditRow(row: FrpJobAuditHistoryDTO): JobAuditEntry {
     const assignee = formatAssigneePerson(row.detail);
     if (assignee) title = `${title} to ${assignee}`;
   } else if (detail) {
-    title = `${title} — ${detail}`;
+    details = detail;
   }
 
   const who = actorLabel(row);
+  let suffix: string | undefined;
   if (who) {
     if (code === "WORKER_ASSIGNED") {
       title = `${title} by ${who}`;
     } else {
-      title = row.actorRole
-        ? `${title} (${who}, ${row.actorRole})`
-        : `${title} (${who})`;
+      suffix = row.actorRole ? `(${who}, ${row.actorRole})` : `(${who})`;
     }
   }
 
@@ -194,6 +196,8 @@ function mapAuditRow(row: FrpJobAuditHistoryDTO): JobAuditEntry {
     id: row.id != null ? `audit-${row.id}` : `audit-${at}-${code}`,
     icon: iconForEvent(code),
     title,
+    details,
+    suffix,
     timestamp: formatAuditWhen(at),
     at,
   };
