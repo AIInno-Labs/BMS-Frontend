@@ -255,7 +255,6 @@ html,body{
 
 /* Empty boxes are two lines tall; with content they grow as needed. */
 .jc-scope,
-.jc-specs,
 .jc-notes{
     min-height:56px;
 }
@@ -263,59 +262,29 @@ html,body{
 .jc-scope{ font-size:var(--jc-fs-scope); }
 .jc-notes{ font-size:var(--jc-fs-notes); }
 
-/* ---------- order items inside Scope of Work ---------- */
-.scope-items{
-    width:100%;
-    border-collapse:collapse;
-    table-layout:fixed;
-}
-
-.scope-items th,
-.scope-items td{
-    border-bottom:1px solid #c6c8cd;
-    padding:5px 6px 5px 0;
-    text-align:left;
-    vertical-align:top;
-    line-height:1.3;
-}
-
-.scope-items th{
-    border-bottom:1.5px solid var(--jc-rule);
-    font-size:var(--jc-fs-table-head);
-    letter-spacing:0.04em;
-    text-transform:uppercase;
-}
-
-.scope-items tbody tr{
+/* ---------- order items inside Scope of Work: one paragraph each ---------- */
+.scope-paragraph{
     break-inside:avoid;
     page-break-inside:avoid;
 }
 
-.scope-items tbody tr:last-child td{
-    border-bottom:none;
+.scope-paragraph + .scope-paragraph{
+    margin-top:12px;
 }
 
-.scope-items .scope-items-qty{
-    width:70px;
-    text-align:right;
-    padding-right:6px;
-    padding-left:8px;
-}
-
-.scope-items td.scope-items-qty,
-.scope-items-title{
-    font-size:var(--jc-fs-scope-title);
-    font-weight:700;
-}
-
-.scope-items-details{
-    font-size:var(--jc-fs-scope-details);
-    white-space:pre-line;
-}
-
-/* ---------- specifications: one box, one line per specification ---------- */
+/* ---------- specifications: a pill per selected item, no outer box ---------- */
 .jc-specs{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px 10px;
     font-size:var(--jc-fs-spec);
+}
+
+.jc-spec-pill{
+    border:1px solid var(--jc-box);
+    padding:8px 14px;
+    break-inside:avoid;
+    page-break-inside:avoid;
 }
 
 /* ---------- inventory and pack dimensions tables ---------- */
@@ -475,7 +444,7 @@ html,body{
 
   <div class="jc-section">
     <div class="jc-heading">Specifications</div>
-    <div class="jc-box jc-specs"><!--JC_SPECS--></div>
+    <div class="jc-specs"><!--JC_SPECS--></div>
   </div>
 
   <div class="jc-section">
