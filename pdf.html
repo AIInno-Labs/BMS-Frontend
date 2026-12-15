@@ -262,8 +262,12 @@ html,body{
 .jc-scope{ font-size:var(--jc-fs-scope); }
 .jc-notes{ font-size:var(--jc-fs-notes); }
 
-/* ---------- order items inside Scope of Work: one paragraph each ---------- */
+/* ---------- order items inside Scope of Work: description and qty side by side ---------- */
 .scope-paragraph{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    gap:14px;
     break-inside:avoid;
     page-break-inside:avoid;
 }
@@ -272,7 +276,18 @@ html,body{
     margin-top:12px;
 }
 
-/* ---------- specifications: a pill per selected item, no outer box ---------- */
+.scope-paragraph-desc{
+    flex:1;
+    min-width:0;
+}
+
+.scope-paragraph-qty{
+    flex:none;
+    font-weight:700;
+    white-space:nowrap;
+}
+
+/* ---------- specifications: a pill per selected item, spread evenly, no outer box ---------- */
 .jc-specs{
     display:flex;
     flex-wrap:wrap;
@@ -281,6 +296,9 @@ html,body{
 }
 
 .jc-spec-pill{
+    flex:1 1 0;
+    min-width:max-content;
+    text-align:center;
     border:1px solid var(--jc-box);
     padding:8px 14px;
     break-inside:avoid;

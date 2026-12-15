@@ -123,7 +123,7 @@ export function buildJobCardPrintHtml(
   // Always shown: an empty Specifications box prints small.
   html = html.replace(SPECS_MARKER, () =>
     data.scopeItems?.length
-      ? specificationPillsHtml(data.scopeItems)
+      ? specificationPillsHtml(data.scopeSpecifications ?? [])
       : specificationLinesHtml(data.scopeSpecifications ?? [])
   );
 
