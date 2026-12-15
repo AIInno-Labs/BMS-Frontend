@@ -5,8 +5,9 @@ import type { OfficialJobCardData } from "@/lib/jobCardPrint";
 import { officialDataToFieldValues } from "@/lib/jobCardPdfFieldMap";
 import { escapeHtml } from "@/lib/escapeHtml";
 import {
-  scopeItemsTableHtml,
+  scopeParagraphsHtml,
   specificationLinesHtml,
+  specificationPillsHtml,
 } from "@/lib/jobCardScopeItems";
 
 /** Multi-line fields: escaped like the rest, but their line breaks survive. */
@@ -121,7 +122,9 @@ export function buildJobCardPrintHtml(
 
   // Always shown: an empty Specifications box prints small.
   html = html.replace(SPECS_MARKER, () =>
-    specificationLinesHtml(data.scopeSpecifications ?? [])
+    data.scopeItems?.length
+      ? specificationPillsHtml(data.scopeSpecifications ?? [])
+      : specificationLinesHtml(data.scopeSpecifications ?? [])
   );
 
   const values = officialDataToFieldValues(data);
@@ -137,12 +140,12 @@ export function buildJobCardPrintHtml(
     html = fillDataJc(html, id, value);
   }
 
-  // Filled last: the table is ready-made markup (its text already escaped).
+  // Filled last: the markup is ready-made (its text already escaped).
   if (data.scopeItems?.length) {
-    const table = scopeItemsTableHtml(data.scopeItems);
+    const paragraphs = scopeParagraphsHtml(data.scopeItems);
     html = html.replace(
       /(<div[^>]*data-jc="scopeLines"[^>]*>)[\s\S]*?(<\/div>)/i,
-      (_match, open: string, close: string) => `${open}${table}${close}`
+      (_match, open: string, close: string) => `${open}${paragraphs}${close}`
     );
   }
 
