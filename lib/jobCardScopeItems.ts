@@ -112,11 +112,15 @@ export function specificationLinesHtml(lines: string[]): string {
 }
 
 /**
- * Builds Scope of Work from the job itself. Specifications are the
- * Inventory List's first row, one pill per column; with no order items, the
- * List of specifications stands in instead. When the job has neither, the
- * backend's own lines stay - minus its project-name fallback, which is the
- * job's name rather than its scope.
+ * Builds Scope of Work from the job itself. Specifications is always the
+ * Inventory List's first row, one pill per column, independent of order
+ * items or the written List of specifications - never a stand-in for either.
+ *
+ * Scope of Work is the order items (if any) with the List of specifications
+ * appended under them; with no order items, the List of specifications is
+ * the whole Scope of Work; with neither, the backend's own lines stay -
+ * minus its project-name fallback, which is the job's name rather than its
+ * scope.
  */
 export function applyOrderItemsToCard(
   data: OfficialJobCardData,
@@ -126,32 +130,34 @@ export function applyOrderItemsToCard(
     measurements?: { materials?: Record<string, unknown> | null } | null;
   }
 ): OfficialJobCardData {
+  const scopeSpecifications = specificationPillsFromInventoryRow(data.clipRows?.[0]);
+  const specLines = specificationLines(job.measurements?.materials?.materialsList);
+
   const rows = scopeRowsFromOrderItems(job.selectedItems);
   if (rows.length > 0) {
     return {
       ...data,
       scopeItems: rows,
-      scopeSpecifications: specificationPillsFromInventoryRow(data.clipRows?.[0]),
+      scopeSpecifications,
       scopeLines: [],
       // The job's own List of specifications, if written, shown under the
-      // order items in the Scope of Work box - not Specifications, which is
-      // now the inventory row's pills.
-      scopeRightLines: specificationLines(job.measurements?.materials?.materialsList),
+      // order items in the Scope of Work box.
+      scopeRightLines: specLines,
     };
   }
-  const specifications = specificationLines(job.measurements?.materials?.materialsList);
-  if (specifications.length > 0) {
+  if (specLines.length > 0) {
     return {
       ...data,
       scopeItems: [],
-      scopeSpecifications: specifications,
-      scopeLines: [],
+      scopeSpecifications,
+      scopeLines: specLines,
       scopeRightLines: [],
     };
   }
   const projectName = text(job.projectName);
   return {
     ...data,
+    scopeSpecifications,
     scopeLines: data.scopeLines.filter(
       (line) => !projectName || line.trim() !== projectName
     ),
