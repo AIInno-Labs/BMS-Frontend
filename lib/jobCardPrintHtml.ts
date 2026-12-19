@@ -143,9 +143,15 @@ export function buildJobCardPrintHtml(
   // Filled last: the markup is ready-made (its text already escaped).
   if (data.scopeItems?.length) {
     const paragraphs = scopeParagraphsHtml(data.scopeItems);
+    // The job's own List of specifications, if written, follows the order
+    // items rather than replacing them.
+    const specLines = data.scopeRightLines?.length
+      ? `<div class="scope-specification-lines">${specificationLinesHtml(data.scopeRightLines)}</div>`
+      : "";
+    const content = paragraphs + specLines;
     html = html.replace(
       /(<div[^>]*data-jc="scopeLines"[^>]*>)[\s\S]*?(<\/div>)/i,
-      (_match, open: string, close: string) => `${open}${paragraphs}${close}`
+      (_match, open: string, close: string) => `${open}${content}${close}`
     );
   }
 

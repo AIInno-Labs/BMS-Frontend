@@ -281,26 +281,38 @@ html,body{
     min-width:0;
 }
 
+.scope-paragraph-heading{
+    font-weight:700;
+    margin-bottom:2px;
+}
+
 .scope-paragraph-qty{
     flex:none;
     font-weight:700;
     white-space:nowrap;
 }
 
+/* The job's written List of specifications, shown under the order items. */
+.scope-specification-lines{
+    margin-top:14px;
+    padding-top:10px;
+    border-top:1px solid var(--jc-line);
+}
+
 /* ---------- specifications: a pill per selected item, spread evenly, no outer box ---------- */
 .jc-specs{
-    display:flex;
-    flex-wrap:wrap;
+    display:grid;
+    grid-template-columns:repeat(4, 1fr);
     gap:8px 10px;
     font-size:var(--jc-fs-spec);
 }
 
 .jc-spec-pill{
-    flex:1 1 0;
-    min-width:max-content;
+    min-width:0;
+    overflow-wrap:anywhere;
     text-align:center;
     border:1px solid var(--jc-box);
-    padding:8px 14px;
+    padding:8px 10px;
     break-inside:avoid;
     page-break-inside:avoid;
 }
