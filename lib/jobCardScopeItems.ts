@@ -81,18 +81,20 @@ export function scopeParagraphsHtml(rows: ScopeItemRow[]): string {
 /**
  * Specifications: the 8 Inventory List columns (Group, Attribute 1-3,
  * Resin / Material, Colour, Qty, Packed by) from the inventory's first row,
- * each its own pill - always 8, blank ones shown as "—".
+ * each its own pill - 8 when there is a row, blank ones shown as "—"; no
+ * row (no inventory items) means no pills, not 8 empty boxes.
  */
 export function specificationPillsFromInventoryRow(row: JobCardClipRow | undefined): string[] {
+  if (!row) return [];
   const values = [
-    row?.productGroup,
-    row?.attribute1,
-    row?.attribute2,
-    row?.attribute3,
-    row?.resin,
-    row?.colour,
-    row?.qty,
-    row?.packedBy,
+    row.productGroup,
+    row.attribute1,
+    row.attribute2,
+    row.attribute3,
+    row.resin,
+    row.colour,
+    row.qty,
+    row.packedBy,
   ];
   return values.map((value) => (value ?? "").trim() || "—");
 }
