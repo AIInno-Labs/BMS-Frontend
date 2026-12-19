@@ -301,14 +301,13 @@ html,body{
 
 /* ---------- specifications: a pill per selected item, spread evenly, no outer box ---------- */
 .jc-specs{
-    display:flex;
-    flex-wrap:nowrap;
+    display:grid;
+    grid-template-columns:repeat(4, 1fr);
     gap:8px 10px;
     font-size:var(--jc-fs-spec);
 }
 
 .jc-spec-pill{
-    flex:1 1 0;
     min-width:0;
     overflow-wrap:anywhere;
     text-align:center;
