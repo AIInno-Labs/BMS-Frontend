@@ -120,11 +120,9 @@ export function buildJobCardPrintHtml(
 
   html = html.replace(INVENTORY_ROWS_MARKER, inventoryRowsHtml(data));
 
-  // Always shown: an empty Specifications box prints small.
+  // Always the inventory row's pills - empty when the job has no inventory.
   html = html.replace(SPECS_MARKER, () =>
-    data.scopeItems?.length
-      ? specificationPillsHtml(data.scopeSpecifications ?? [])
-      : specificationLinesHtml(data.scopeSpecifications ?? [])
+    specificationPillsHtml(data.scopeSpecifications ?? [])
   );
 
   const values = officialDataToFieldValues(data);
