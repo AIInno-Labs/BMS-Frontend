@@ -13,6 +13,10 @@ import { escapeHtml } from "@/lib/escapeHtml";
 export type ScopeItemRow = {
   quantity: string;
   title: string;
+  /** Only set when the item carries a real heading/name field, distinct
+   *  from its description - not derived from the description's first line,
+   *  so showing it never repeats the text right under it. */
+  heading: string;
   /** The item's description as written, line breaks kept. */
   details: string;
 };
@@ -38,9 +42,7 @@ export function scopeRowsFromOrderItems(
     rows.push({
       quantity: text(item.quantity) || text(item.qty),
       title,
-      // The full text as written - the heading (if any) is metadata for the
-      // Specifications pill, not part of the scope text, so it is not
-      // repeated here.
+      heading,
       details: description.trim(),
     });
   }
@@ -60,13 +62,16 @@ export function scopeParagraphsHtml(rows: ScopeItemRow[]): string {
   return rows
     .map((row) => {
       const description = row.details || row.title;
+      const headingHtml = row.heading
+        ? `<div class="scope-paragraph-heading">${escapeHtml(row.heading)}</div>`
+        : "";
       const descriptionHtml = escapeHtml(description).replace(/\r?\n/g, "<br>");
       const qtyHtml = row.quantity
         ? `<div class="scope-paragraph-qty">Qty: ${escapeHtml(row.quantity)}</div>`
         : "";
       return (
         `<div class="scope-paragraph">` +
-        `<div class="scope-paragraph-desc">${descriptionHtml}</div>${qtyHtml}` +
+        `<div class="scope-paragraph-desc">${headingHtml}${descriptionHtml}</div>${qtyHtml}` +
         `</div>`
       );
     })

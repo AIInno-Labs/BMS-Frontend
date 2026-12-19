@@ -281,6 +281,11 @@ html,body{
     min-width:0;
 }
 
+.scope-paragraph-heading{
+    font-weight:700;
+    margin-bottom:2px;
+}
+
 .scope-paragraph-qty{
     flex:none;
     font-weight:700;
@@ -297,17 +302,18 @@ html,body{
 /* ---------- specifications: a pill per selected item, spread evenly, no outer box ---------- */
 .jc-specs{
     display:flex;
-    flex-wrap:wrap;
+    flex-wrap:nowrap;
     gap:8px 10px;
     font-size:var(--jc-fs-spec);
 }
 
 .jc-spec-pill{
     flex:1 1 0;
-    min-width:max-content;
+    min-width:0;
+    overflow-wrap:anywhere;
     text-align:center;
     border:1px solid var(--jc-box);
-    padding:8px 14px;
+    padding:8px 10px;
     break-inside:avoid;
     page-break-inside:avoid;
 }
