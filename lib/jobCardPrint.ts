@@ -35,8 +35,13 @@ export interface OfficialJobCardData {
   scopeLines: string[];
   /** Order items printed as the Scope of Work table, in place of `scopeLines`. */
   scopeItems?: { quantity: string; title: string; heading: string; details: string }[];
-  /** List of specifications, printed as its own table under the order items. */
+  /** The Specifications pills (the Inventory List's first row). */
   scopeSpecifications?: string[];
+  /**
+   * The job's written List of specifications, a line each - printed in an
+   * untitled box under the Specifications pills, never in Scope of Work.
+   */
+  specificationText?: string[];
   /** Commercial / add-on lines shown on the right of Scope (levy, LOC, warranty…). */
   scopeRightLines: string[];
   scopeType: string;

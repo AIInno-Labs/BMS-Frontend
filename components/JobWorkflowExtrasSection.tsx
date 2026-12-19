@@ -514,7 +514,7 @@ export function SpecificationsCard({
             onClick={save}
             disabled={isSaving || busy || !job.dbId}
           >
-            {busy || isSaving ? "Saving…" : "Save materials"}
+            {busy || isSaving ? "Saving…" : "Save"}
           </button>
         </div>
       </EditModal>

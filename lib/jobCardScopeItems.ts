@@ -3,10 +3,10 @@ import { escapeHtml } from "@/lib/escapeHtml";
 
 /**
  * Scope of Work and Specifications on the printed job card:
- *  - Scope of Work: the job's order items as an Item / specification | Qty
- *    table;
- *  - Specifications: the job's List of specifications in one box, a line
- *    each, the section left out when none has been written.
+ *  - Scope of Work: the job's order items, description and qty side by side;
+ *  - Specifications: the Inventory List's first row as pills, then the job's
+ *    List of specifications in an untitled box, a line each, left out when
+ *    none has been written.
  * Everything prints as entered - nothing is filtered, reworded or moved.
  */
 
@@ -112,15 +112,13 @@ export function specificationLinesHtml(lines: string[]): string {
 }
 
 /**
- * Builds Scope of Work from the job itself. Specifications is always the
- * Inventory List's first row, one pill per column, independent of order
- * items or the written List of specifications - never a stand-in for either.
- *
- * Scope of Work is the order items (if any) with the List of specifications
- * appended under them; with no order items, the List of specifications is
- * the whole Scope of Work; with neither, the backend's own lines stay -
- * minus its project-name fallback, which is the job's name rather than its
- * scope.
+ * Builds Scope of Work and Specifications from the job itself.
+ *  - Scope of Work: the order items only. With none, the backend's own
+ *    lines stay - minus its project-name fallback (the job's name, not its
+ *    scope) and minus the List of specifications, which prints under
+ *    Specifications instead.
+ *  - Specifications: the Inventory List's first row as pills, then the
+ *    job's written List of specifications in an untitled box under them.
  */
 export function applyOrderItemsToCard(
   data: OfficialJobCardData,
@@ -131,7 +129,7 @@ export function applyOrderItemsToCard(
   }
 ): OfficialJobCardData {
   const scopeSpecifications = specificationPillsFromInventoryRow(data.clipRows?.[0]);
-  const specLines = specificationLines(job.measurements?.materials?.materialsList);
+  const specificationText = specificationLines(job.measurements?.materials?.materialsList);
 
   const rows = scopeRowsFromOrderItems(job.selectedItems);
   if (rows.length > 0) {
@@ -139,18 +137,19 @@ export function applyOrderItemsToCard(
       ...data,
       scopeItems: rows,
       scopeSpecifications,
+      specificationText,
       scopeLines: [],
-      // The job's own List of specifications, if written, shown under the
-      // order items in the Scope of Work box.
-      scopeRightLines: specLines,
+      scopeRightLines: [],
     };
   }
-  if (specLines.length > 0) {
+  if (specificationText.length > 0) {
+    // The backend's scope lines are this same List of specifications.
     return {
       ...data,
       scopeItems: [],
       scopeSpecifications,
-      scopeLines: specLines,
+      specificationText,
+      scopeLines: [],
       scopeRightLines: [],
     };
   }
@@ -158,6 +157,7 @@ export function applyOrderItemsToCard(
   return {
     ...data,
     scopeSpecifications,
+    specificationText,
     scopeLines: data.scopeLines.filter(
       (line) => !projectName || line.trim() !== projectName
     ),

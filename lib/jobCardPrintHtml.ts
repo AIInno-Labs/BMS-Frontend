@@ -15,6 +15,7 @@ const MULTILINE_FIELD_IDS = new Set(["scopeLines", "notes"]);
 
 const INVENTORY_ROWS_MARKER = "<!--JC_INVENTORY_ROWS-->";
 const SPECS_MARKER = "<!--JC_SPECS-->";
+const SPEC_TEXT_MARKER = "<!--JC_SPEC_TEXT-->";
 
 let cachedTemplate: string | null = null;
 
@@ -125,6 +126,14 @@ export function buildJobCardPrintHtml(
     specificationPillsHtml(data.scopeSpecifications ?? [])
   );
 
+  // The written List of specifications: its own untitled box under the
+  // pills, left out when nothing has been written.
+  html = html.replace(SPEC_TEXT_MARKER, () =>
+    data.specificationText?.length
+      ? `<div class="jc-box jc-spec-text">${specificationLinesHtml(data.specificationText)}</div>`
+      : ""
+  );
+
   const values = officialDataToFieldValues(data);
   // One Scope of Work box: any lines the backend set aside for a second
   // column follow the others.
@@ -141,15 +150,9 @@ export function buildJobCardPrintHtml(
   // Filled last: the markup is ready-made (its text already escaped).
   if (data.scopeItems?.length) {
     const paragraphs = scopeParagraphsHtml(data.scopeItems);
-    // The job's own List of specifications, if written, follows the order
-    // items rather than replacing them.
-    const specLines = data.scopeRightLines?.length
-      ? `<div class="scope-specification-lines">${specificationLinesHtml(data.scopeRightLines)}</div>`
-      : "";
-    const content = paragraphs + specLines;
     html = html.replace(
       /(<div[^>]*data-jc="scopeLines"[^>]*>)[\s\S]*?(<\/div>)/i,
-      (_match, open: string, close: string) => `${open}${content}${close}`
+      (_match, open: string, close: string) => `${open}${paragraphs}${close}`
     );
   }
 
