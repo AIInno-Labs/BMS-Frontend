@@ -1,4 +1,4 @@
-import type { OfficialJobCardData } from "@/lib/jobCardPrint";
+import type { OfficialJobCardData, JobCardClipRow } from "@/lib/jobCardPrint";
 import { escapeHtml } from "@/lib/escapeHtml";
 
 /**
@@ -73,44 +73,23 @@ export function scopeParagraphsHtml(rows: ScopeItemRow[]): string {
     .join("");
 }
 
-const THICKNESS_RE = /\d+(?:\.\d+)?\s*mm\s*thick/i;
-const MESH_RE = /\d+\s*(?:square\s*mesh|sq\s*mesh|mesh)/i;
-const DIMENSION_RE = /\d+(?:\.\d+)?\s*[x×]\s*\d+(?:\.\d+)?/i;
-
-function titleCase(value: string): string {
-  return value.replace(/\w\S*/g, (word) => word[0].toUpperCase() + word.slice(1).toLowerCase());
-}
-
 /**
- * Specifications pulled out of the first selected item's description: the
- * thickness, mesh count and dimensions (numeric patterns, found anywhere in
- * the text) plus whatever other attributes are comma-separated in its first
- * sentence (resin, colour, ...), each its own pill.
+ * Specifications: the 8 Inventory List columns (Group, Attribute 1-3,
+ * Resin / Material, Colour, Qty, Packed by) from the inventory's first row,
+ * each its own pill - always 8, blank ones shown as "—".
  */
-export function specificationPillsFromText(value: string): string[] {
-  const pills: string[] = [];
-
-  const thickness = value.match(THICKNESS_RE)?.[0];
-  if (thickness) pills.push(titleCase(thickness.replace(/\s+/g, " ")));
-
-  const mesh = value.match(MESH_RE)?.[0];
-  if (mesh) {
-    const normalised = mesh.replace(/\s+/g, " ").toLowerCase();
-    // Capitalise the leading word ("square"/"sq"/"mesh"), not the leading digit.
-    pills.push(normalised.replace(/[a-z]/, (c) => c.toUpperCase()));
-  }
-
-  const dimension = value.match(DIMENSION_RE)?.[0];
-  if (dimension) pills.push(dimension.replace(/×/i, "x").replace(/\s+/g, " ").trim());
-
-  const firstSentence = value.split(/[.\n]/, 1)[0] ?? "";
-  for (const raw of firstSentence.split(",")) {
-    const clause = raw.trim();
-    if (!clause || /\d/.test(clause) || /^supply\b/i.test(clause)) continue;
-    pills.push(/^[A-Z0-9]+$/.test(clause) ? clause : titleCase(clause));
-  }
-
-  return pills;
+export function specificationPillsFromInventoryRow(row: JobCardClipRow | undefined): string[] {
+  const values = [
+    row?.productGroup,
+    row?.attribute1,
+    row?.attribute2,
+    row?.attribute3,
+    row?.resin,
+    row?.colour,
+    row?.qty,
+    row?.packedBy,
+  ];
+  return values.map((value) => (value ?? "").trim() || "—");
 }
 
 /** The Specifications pills. */
@@ -126,11 +105,11 @@ export function specificationLinesHtml(lines: string[]): string {
 }
 
 /**
- * Builds Scope of Work from the job itself. Specifications are parsed out of
- * the first selected item's description; with no order items, the List of
- * specifications stands in instead. When the job has neither, the backend's
- * own lines stay - minus its project-name fallback, which is the job's name
- * rather than its scope.
+ * Builds Scope of Work from the job itself. Specifications are the
+ * Inventory List's first row, one pill per column; with no order items, the
+ * List of specifications stands in instead. When the job has neither, the
+ * backend's own lines stay - minus its project-name fallback, which is the
+ * job's name rather than its scope.
  */
 export function applyOrderItemsToCard(
   data: OfficialJobCardData,
@@ -142,13 +121,15 @@ export function applyOrderItemsToCard(
 ): OfficialJobCardData {
   const rows = scopeRowsFromOrderItems(job.selectedItems);
   if (rows.length > 0) {
-    const firstItemText = rows[0].details || rows[0].title;
     return {
       ...data,
       scopeItems: rows,
-      scopeSpecifications: specificationPillsFromText(firstItemText),
+      scopeSpecifications: specificationPillsFromInventoryRow(data.clipRows?.[0]),
       scopeLines: [],
-      scopeRightLines: [],
+      // The job's own List of specifications, if written, shown under the
+      // order items in the Scope of Work box - not Specifications, which is
+      // now the inventory row's pills.
+      scopeRightLines: specificationLines(job.measurements?.materials?.materialsList),
     };
   }
   const specifications = specificationLines(job.measurements?.materials?.materialsList);
