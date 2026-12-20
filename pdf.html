@@ -292,11 +292,17 @@ html,body{
     white-space:nowrap;
 }
 
-/* The job's written List of specifications, shown under the order items. */
-.scope-specification-lines{
-    margin-top:14px;
-    padding-top:10px;
-    border-top:1px solid var(--jc-line);
+/* The job's written List of specifications: an untitled box under the pills. */
+.jc-spec-text{
+    font-size:var(--jc-fs-notes);
+}
+
+.jc-specs + .jc-spec-text{
+    margin-top:10px;
+}
+
+.jc-specs:empty + .jc-spec-text{
+    margin-top:0;
 }
 
 /* ---------- specifications: a pill per selected item, spread evenly, no outer box ---------- */
@@ -474,7 +480,7 @@ html,body{
 
   <div class="jc-section">
     <div class="jc-heading">Specifications</div>
-    <div class="jc-specs"><!--JC_SPECS--></div>
+    <div class="jc-specs"><!--JC_SPECS--></div><!--JC_SPEC_TEXT-->
   </div>
 
   <div class="jc-section">
